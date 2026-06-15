@@ -278,6 +278,13 @@ export default function RootLayout({
         <link rel="manifest" href="/site.webmanifest" />
         <meta name="theme-color" content="#17130d" />
 
+        {/* PulseRank Connect — ownership verification + ranking measurement */}
+        <script
+          async
+          src="https://www.pulseguard.floelife.com/api/pulserank/loader"
+          data-pr-key="pk_fc7333839bebbf042a150d5e73dd4386"
+        />
+
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }}
