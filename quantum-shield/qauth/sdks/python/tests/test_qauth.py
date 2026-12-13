@@ -5,14 +5,15 @@ These tests verify the QAuth SDK functionality.
 Note: Full integration tests require the Rust library to be built with maturin.
 """
 
-import pytest
-import json
 import base64
-import time
+import json
 import os
+import time
 from dataclasses import dataclass
-from typing import Dict, List, Any, Optional
 from enum import Enum
+from typing import Any, Optional
+
+import pytest
 
 
 # Mock implementations for testing until the Rust library is built
@@ -29,7 +30,7 @@ class TokenPayload:
 
     sub: bytes
     iss: str
-    aud: List[str]
+    aud: list[str]
     exp: int
     iat: int
     nbf: int
@@ -37,7 +38,7 @@ class TokenPayload:
     rid: bytes
     pol: str
     ctx: bytes
-    cst: Dict[str, Any]
+    cst: dict[str, Any]
 
 
 @dataclass
@@ -66,7 +67,7 @@ class MockQAuthServer:
         validity_seconds: int = 3600,
         client_key: Optional[bytes] = None,
         device_key: Optional[bytes] = None,
-        claims: Optional[Dict[str, Any]] = None,
+        claims: Optional[dict[str, Any]] = None,
     ) -> str:
         """Create a mock token for testing."""
         now = int(time.time())
@@ -96,14 +97,20 @@ class MockQAuthServer:
             exp=payload["exp"],
             iat=payload["iat"],
             nbf=payload["nbf"],
-            jti=bytes.fromhex(payload["jti"]) if isinstance(payload["jti"], str) else payload["jti"],
-            rid=bytes.fromhex(payload["rid"]) if isinstance(payload["rid"], str) else payload["rid"],
+            jti=(
+                bytes.fromhex(payload["jti"]) if isinstance(payload["jti"], str) else payload["jti"]
+            ),
+            rid=(
+                bytes.fromhex(payload["rid"]) if isinstance(payload["rid"], str) else payload["rid"]
+            ),
             pol=payload["pol"],
-            ctx=bytes.fromhex(payload["ctx"]) if isinstance(payload["ctx"], str) else payload["ctx"],
+            ctx=(
+                bytes.fromhex(payload["ctx"]) if isinstance(payload["ctx"], str) else payload["ctx"]
+            ),
             cst=payload["cst"],
         )
 
-    def get_public_keys(self) -> Dict[str, bytes]:
+    def get_public_keys(self) -> dict[str, bytes]:
         """Get public keys for sharing with validators."""
         return {
             "ed25519": os.urandom(32),
@@ -146,13 +153,13 @@ class MockPolicyEngine:
     """Mock policy engine for testing."""
 
     def __init__(self):
-        self._policies: Dict[str, Any] = {}
+        self._policies: dict[str, Any] = {}
 
-    def load_policy(self, policy: Dict[str, Any]) -> None:
+    def load_policy(self, policy: dict[str, Any]) -> None:
         """Load a policy."""
         self._policies[policy["id"]] = policy
 
-    def evaluate(self, policy_id: str, context: Dict[str, Any]) -> EvaluationResult:
+    def evaluate(self, policy_id: str, context: dict[str, Any]) -> EvaluationResult:
         """Evaluate authorization."""
         policy = self._policies.get(policy_id)
         if not policy:
@@ -164,19 +171,18 @@ class MockPolicyEngine:
         action = context.get("request", {}).get("action", "")
 
         for rule in policy.get("rules", []):
-            if self._match_resource(resource_path, rule.get("resources", [])):
-                if self._match_action(action, rule.get("actions", [])):
-                    return EvaluationResult(
-                        effect=Effect.ALLOW if rule["effect"] == "allow" else Effect.DENY,
-                        matched_rule=rule.get("id"),
-                        reason=f"Matched rule: {rule.get('id')}",
-                    )
+            if self._match_resource(
+                resource_path, rule.get("resources", [])
+            ) and self._match_action(action, rule.get("actions", [])):
+                return EvaluationResult(
+                    effect=Effect.ALLOW if rule["effect"] == "allow" else Effect.DENY,
+                    matched_rule=rule.get("id"),
+                    reason=f"Matched rule: {rule.get('id')}",
+                )
 
-        return EvaluationResult(
-            effect=Effect.DENY, matched_rule=None, reason="No matching rule"
-        )
+        return EvaluationResult(effect=Effect.DENY, matched_rule=None, reason="No matching rule")
 
-    def _match_resource(self, path: str, patterns: List[str]) -> bool:
+    def _match_resource(self, path: str, patterns: list[str]) -> bool:
         """Match resource path against patterns."""
         import re
 
@@ -189,7 +195,7 @@ class MockPolicyEngine:
                 return True
         return False
 
-    def _match_action(self, action: str, actions: List[str]) -> bool:
+    def _match_action(self, action: str, actions: list[str]) -> bool:
         """Match action against allowed actions."""
         return action in actions or "*" in actions
 
@@ -229,9 +235,7 @@ class TestQAuthServer:
             issuer="https://auth.example.com", audience="https://api.example.com"
         )
 
-        token = server.create_token(
-            subject="user-123", policy_ref="urn:qauth:policy:default"
-        )
+        token = server.create_token(subject="user-123", policy_ref="urn:qauth:policy:default")
 
         payload = server.validate_token(token)
 
@@ -604,9 +608,7 @@ class TestEdgeCases:
             issuer="https://auth.example.com", audience="https://api.example.com"
         )
 
-        token = server.create_token(
-            subject="user-123", policy_ref="urn:qauth:policy:default"
-        )
+        token = server.create_token(subject="user-123", policy_ref="urn:qauth:policy:default")
 
         payload = server.validate_token(token)
         assert payload.cst == {}

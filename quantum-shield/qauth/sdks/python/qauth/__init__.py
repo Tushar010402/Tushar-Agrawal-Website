@@ -36,13 +36,10 @@ Example usage:
 from __future__ import annotations
 
 import json
-import secrets
-import hashlib
-import hmac
 import time
 from dataclasses import dataclass, field
-from typing import Any, Optional, Union
 from enum import Enum
+from typing import Any
 
 __version__ = "0.1.0"
 __protocol_version__ = "1.0.0"
@@ -50,6 +47,7 @@ __protocol_version__ = "1.0.0"
 
 class Effect(Enum):
     """Policy evaluation effect."""
+
     ALLOW = "allow"
     DENY = "deny"
 
@@ -57,6 +55,7 @@ class Effect(Enum):
 @dataclass
 class TokenPayload:
     """Decoded QToken payload."""
+
     sub: bytes
     iss: str
     aud: list[str]
@@ -81,14 +80,16 @@ class TokenPayload:
 @dataclass
 class EvaluationResult:
     """Policy evaluation result."""
+
     effect: Effect
-    matched_rule: Optional[str]
+    matched_rule: str | None
     reason: str
 
 
 @dataclass
 class IssuerKeys:
     """Issuer's cryptographic keys."""
+
     key_id: bytes
     ed25519_public_key: bytes
     mldsa_public_key: bytes
@@ -102,7 +103,10 @@ class IssuerKeys:
 
 # Try to import the Rust extension
 try:
-    from . import _qauth_rs as _rs
+    # Optional compiled extension. It is not built from this repository, so the
+    # legacy v1 classes below raise ImportError; use qauth.v3.NativeClient.
+    from . import _qauth_rs as _rs  # type: ignore[attr-defined]
+
     _HAS_RUST = True
 except ImportError:
     _HAS_RUST = False
@@ -148,13 +152,13 @@ class QAuthServer:
 
     def create_token(
         self,
-        subject: Union[str, bytes],
+        subject: str | bytes,
         policy_ref: str,
-        audience: Optional[Union[str, list[str]]] = None,
+        audience: str | list[str] | None = None,
         validity_seconds: int = 3600,
-        client_key: Optional[bytes] = None,
-        device_key: Optional[bytes] = None,
-        claims: Optional[dict[str, Any]] = None,
+        client_key: bytes | None = None,
+        device_key: bytes | None = None,
+        claims: dict[str, Any] | None = None,
     ) -> str:
         """
         Create a QToken.
@@ -178,15 +182,17 @@ class QAuthServer:
         if isinstance(aud, str):
             aud = [aud]
 
-        return self._impl.create_token(
-            subject=subject,
-            issuer=self.issuer,
-            audience=aud,
-            policy_ref=policy_ref,
-            validity_seconds=validity_seconds,
-            client_key=client_key,
-            device_key=device_key,
-            claims=json.dumps(claims) if claims else None,
+        return str(
+            self._impl.create_token(
+                subject=subject,
+                issuer=self.issuer,
+                audience=aud,
+                policy_ref=policy_ref,
+                validity_seconds=validity_seconds,
+                client_key=client_key,
+                device_key=device_key,
+                claims=json.dumps(claims) if claims else None,
+            )
         )
 
     def validate_token(self, token: str) -> TokenPayload:
@@ -298,14 +304,14 @@ class QAuthClient:
     @property
     def public_key(self) -> bytes:
         """Get the client's public key."""
-        return self._impl.public_key
+        return bytes(self._impl.public_key)
 
     def create_proof(
         self,
         method: str,
         uri: str,
         token: str,
-        body: Optional[bytes] = None,
+        body: bytes | None = None,
     ) -> str:
         """
         Create a proof of possession for an API request.
@@ -319,7 +325,7 @@ class QAuthClient:
         Returns:
             Encoded proof string for X-QAuth-Proof header
         """
-        return self._impl.create_proof(method, uri, token, body)
+        return str(self._impl.create_proof(method, uri, token, body))
 
 
 class ProofValidator:
@@ -345,7 +351,7 @@ class ProofValidator:
         method: str,
         uri: str,
         token: str,
-        body: Optional[bytes] = None,
+        body: bytes | None = None,
     ) -> bool:
         """
         Validate a proof of possession.
@@ -363,7 +369,7 @@ class ProofValidator:
         Raises:
             QAuthError: If proof validation fails
         """
-        return self._impl.validate(proof, method, uri, token, body)
+        return bool(self._impl.validate(proof, method, uri, token, body))
 
 
 class PolicyEngine:
@@ -415,21 +421,25 @@ class PolicyEngine:
 
 class QAuthError(Exception):
     """Base exception for QAuth errors."""
+
     pass
 
 
 class TokenValidationError(QAuthError):
     """Token validation failed."""
+
     pass
 
 
 class ProofValidationError(QAuthError):
     """Proof of possession validation failed."""
+
     pass
 
 
 class PolicyError(QAuthError):
     """Policy evaluation error."""
+
     pass
 
 

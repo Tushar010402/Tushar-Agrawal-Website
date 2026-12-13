@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect, beforeAll } from 'vitest';
+import type { EvaluationContext, Policy } from './index';
 
 // Types for testing (actual implementation will come from WASM)
 interface TokenPayload {
@@ -34,7 +35,7 @@ const mockInitQAuth = async (): Promise<void> => {
 };
 
 class MockQAuthServer {
-  private config: { issuer: string; audience: string };
+  private readonly config: { issuer: string; audience: string };
 
   constructor(config: { issuer: string; audience: string }) {
     this.config = config;
@@ -63,8 +64,7 @@ class MockQAuthServer {
   }
 
   validateToken(token: string): TokenPayload {
-    const decoded = JSON.parse(atob(token));
-    return decoded as TokenPayload;
+    return JSON.parse(atob(token)) as TokenPayload;
   }
 
   getPublicKeys(): { ed25519: Uint8Array; mldsa: Uint8Array } {
@@ -76,7 +76,7 @@ class MockQAuthServer {
 }
 
 class MockQAuthClient {
-  private publicKey: Uint8Array;
+  private readonly publicKey: Uint8Array;
 
   constructor() {
     this.publicKey = new Uint8Array(32);
@@ -101,13 +101,13 @@ class MockQAuthClient {
 }
 
 class MockPolicyEngine {
-  private policies: Map<string, any> = new Map();
+  private readonly policies: Map<string, Policy> = new Map();
 
-  loadPolicy(policy: any): void {
+  loadPolicy(policy: Policy): void {
     this.policies.set(policy.id, policy);
   }
 
-  evaluate(policyId: string, context: any): EvaluationResult {
+  evaluate(policyId: string, context: EvaluationContext): EvaluationResult {
     const policy = this.policies.get(policyId);
     if (!policy) {
       return {
@@ -125,8 +125,8 @@ class MockPolicyEngine {
       if (resourceMatch && actionMatch) {
         return {
           effect: rule.effect,
-          matched_rule: rule.id,
-          reason: `Matched rule: ${rule.id}`,
+          matched_rule: rule.id ?? null,
+          reason: `Matched rule: ${rule.id ?? '(unnamed)'}`,
         };
       }
     }
@@ -139,7 +139,9 @@ class MockPolicyEngine {
   }
 
   private matchResource(path: string | undefined, patterns: string[]): boolean {
-    if (!path || !patterns) return false;
+    if (!path || !patterns) {
+      return false;
+    }
     return patterns.some((pattern) => {
       const regex = pattern.replace(/\*/g, '.*').replace(/\*\*/g, '.*');
       return new RegExp(`^${regex}$`).test(path);
@@ -147,7 +149,9 @@ class MockPolicyEngine {
   }
 
   private matchAction(action: string | undefined, actions: string[]): boolean {
-    if (!action || !actions) return false;
+    if (!action || !actions) {
+      return false;
+    }
     return actions.includes(action) || actions.includes('*');
   }
 }
@@ -434,7 +438,7 @@ describe('QAuth SDK', () => {
   });
 
   describe('Integration', () => {
-    it('should complete full authentication flow', async () => {
+    it('should complete full authentication flow', () => {
       // 1. Create server
       const server = new MockQAuthServer({
         issuer: 'https://auth.example.com',
@@ -468,7 +472,7 @@ describe('QAuth SDK', () => {
       expect(proof).toBeDefined();
     });
 
-    it('should complete authorization flow', async () => {
+    it('should complete authorization flow', () => {
       const server = new MockQAuthServer({
         issuer: 'https://auth.example.com',
         audience: 'https://api.example.com',

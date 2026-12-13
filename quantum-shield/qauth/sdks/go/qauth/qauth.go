@@ -59,14 +59,14 @@ const (
 
 // Error types
 var (
-	ErrTokenExpired      = errors.New("token expired")
-	ErrTokenNotYetValid  = errors.New("token not yet valid")
-	ErrInvalidSignature  = errors.New("invalid signature")
-	ErrInvalidIssuer     = errors.New("invalid issuer")
-	ErrInvalidAudience   = errors.New("invalid audience")
-	ErrInvalidProof      = errors.New("invalid proof of possession")
-	ErrPolicyNotFound    = errors.New("policy not found")
-	ErrAccessDenied      = errors.New("access denied")
+	ErrTokenExpired     = errors.New("token expired")
+	ErrTokenNotYetValid = errors.New("token not yet valid")
+	ErrInvalidSignature = errors.New("invalid signature")
+	ErrInvalidIssuer    = errors.New("invalid issuer")
+	ErrInvalidAudience  = errors.New("invalid audience")
+	ErrInvalidProof     = errors.New("invalid proof of possession")
+	ErrPolicyNotFound   = errors.New("policy not found")
+	ErrAccessDenied     = errors.New("access denied")
 )
 
 // TokenType represents the type of QToken

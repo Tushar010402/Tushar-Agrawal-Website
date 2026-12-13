@@ -1,10 +1,12 @@
 """Experimental native QAuth client; no legacy cryptographic fallback."""
+
 from __future__ import annotations
 
 import json
 import os
 import subprocess
 import threading
+from types import TracebackType
 from typing import Any
 
 
@@ -15,16 +17,19 @@ class NativeClient:
     Requests and responses contain secrets: never log the IPC.
     """
 
-    def __init__(self, executable: str):
+    def __init__(self, executable: str) -> None:
         if not os.path.isabs(executable):
             raise ValueError("absolute verified executable path required")
         self._process = subprocess.Popen(
-            [executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, shell=False,
+            [executable],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            shell=False,
         )
         self._lock = threading.Lock()
 
-    def call(self, operation: str, **fields: Any) -> dict[str, Any]:
+    def call(self, operation: str, **fields: object) -> dict[str, Any]:
         if "op" in fields:
             raise ValueError("reserved operation field")
         request = json.dumps({"op": operation, **fields}, separators=(",", ":")).encode() + b"\n"
@@ -45,9 +50,12 @@ class NativeClient:
                 self._process.kill()
                 self._process.wait()
                 raise RuntimeError("native client unavailable; reauthenticate") from None
-            if result.get("ok") is not True or not isinstance(result.get("value"), dict):
+            if not isinstance(result, dict) or result.get("ok") is not True:
                 raise RuntimeError("QAuth request rejected")
-            return result["value"]
+            value = result.get("value")
+            if not isinstance(value, dict):
+                raise RuntimeError("QAuth request rejected")
+            return value
 
     def close(self) -> None:
         with self._lock:
@@ -62,5 +70,10 @@ class NativeClient:
     def __enter__(self) -> NativeClient:
         return self
 
-    def __exit__(self, *args: Any) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         self.close()

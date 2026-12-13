@@ -52,7 +52,8 @@ jobs:
 
       - name: Check formatting
         working-directory: quantum-shield/qauth/rust
-        run: cargo fmt --all -- --check
+        # Only this crate; the sibling quantum-shield path dependency has its own CI.
+        run: cargo fmt -p quantum-qauth -- --check
 
       - name: Clippy lints
         working-directory: quantum-shield/qauth/rust
@@ -261,19 +262,19 @@ jobs:
 
       - name: Install dependencies
         working-directory: quantum-shield/qauth/sdks/typescript
-        run: npm install
+        run: npm ci
 
       - name: Lint
         working-directory: quantum-shield/qauth/sdks/typescript
-        run: npm run lint || true
+        run: npm run lint
 
       - name: Type check
         working-directory: quantum-shield/qauth/sdks/typescript
-        run: npm run typecheck || true
+        run: npm run typecheck
 
       - name: Run tests
         working-directory: quantum-shield/qauth/sdks/typescript
-        run: npm test || true
+        run: npm test
 
   # ============================================
   # Documentation
