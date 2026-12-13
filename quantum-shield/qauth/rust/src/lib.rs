@@ -64,10 +64,10 @@
 //!
 //! ## Token Format
 //!
-//! QTokens use a fixed binary format:
+//! QTokens use an experimental versioned binary format. This branch rejects legacy v1 tokens; see the production roadmap and envelope migration note.
 //!
 //! ```text
-//! QToken = Header (42 bytes) || EncryptedPayload || Signature (3357 bytes) || ProofBinding (96 bytes)
+//! QToken = Header (42 bytes) || EncryptedLength (2 bytes) || EncryptedPayload || Signature || ProofBinding (96 bytes)
 //! ```
 //!
 //! See the specification documents for complete details.
@@ -99,7 +99,7 @@ pub use token::{
 };
 
 /// QAuth protocol version
-pub const PROTOCOL_VERSION: &str = "1.0.0";
+pub const PROTOCOL_VERSION: &str = "2.0.0-experimental";
 
 /// Crate version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
