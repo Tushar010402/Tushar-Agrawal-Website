@@ -43,7 +43,8 @@ All items below are **committed source, not runtime-qualified implementations**.
 | Component | Location | Current state |
 |---|---|---|
 | Architecture and threat model | PRODUCTION-ARCHITECTURE-ROADMAP.md | Committed first; production gates binding |
-| Hybrid cryptography | rust/src/crypto.rs; Cargo.toml | Ed25519 + candidate pinned pqcrypto-mldsa ML-DSA-65; build and FIPS 204 conformance pending |
+| Hybrid cryptography | rust/src/crypto.rs; Cargo.toml | Ed25519 + pinned pqcrypto-mldsa ML-DSA-65; builds; NIST ACVP ML-DSA-65 sigVer (15/15), RFC 8032, XChaCha draft and RFC 7636 vectors pass (2026-12-14, tests/conformance_vectors.rs). FIPS 204 keyGen/sigGen vectors not applicable to this provider (no seeded API) |
+| Canonical v3 specification | spec/QAUTH-V3.md | Single normative wire/transcript/bounds/error document derived from the code; historical v1 specs bannered as superseded |
 | Token envelope | rust/src/token.rs | Experimental v3; authenticated header/length/binding, encrypted claims, dual signatures, purpose checks |
 | Legacy request proof | rust/src/proof.rs | Local nonce hardening; not v3 authorization |
 | Unified hybrid resource gate | rust/src/request.rs | Token + dual client proof + tenant/grant/client binding + policy + authoritative state |
@@ -67,6 +68,7 @@ All items below are **committed source, not runtime-qualified implementations**.
 
 ### Required reading
 
+- [Canonical v3 specification](spec/QAUTH-V3.md) (start here)
 - [Production architecture and implementation roadmap](PRODUCTION-ARCHITECTURE-ROADMAP.md)
 - [Envelope migration and v3 superseding note](spec/EXPERIMENTAL-V2-MIGRATION.md)
 - [Hybrid request gate](spec/EXPERIMENTAL-HYBRID-REQUEST-GATE.md)
@@ -137,8 +139,12 @@ Mark only with evidence. Distinguish a source-complete candidate from a qualifie
 
 ### P0 — cryptographic correctness and reference profile
 
-- [ ] Reconcile v3 token/proof/identity/session/policy specs and README/demo/CLI documentation into one canonical reviewed contract. Define exact profile IDs, transcript domains, claim and key sizes, version/type restrictions, canonical serialization, request target semantics, parser bounds and error semantics. Explicitly reject unsupported versions and duplicate/ambiguous encodings; prevent legacy fallback.
+- [ ] Reconcile v3 token/proof/identity/session/policy specs and README/demo/CLI documentation into one canonical reviewed contract.
+  - [x] 2026-12-14 spec/QAUTH-V3.md: profile, versions/no fallback, primitives, exact envelope/proof/transcript layouts, purposes, bounds, lifetimes, error mapping, known gaps; QAUTH-CORE/QTOKEN-FORMAT bannered superseded, QAUTH-POLICY bannered with the v3 restriction. Every layout/constant checked against the code at this commit.
+  - [ ] Open: independent review of the document; README/demo/CLI/website copy still describe v1 (not changed on this branch); strict canonical CBOR claims decoding; header timestamp check; first line of this item remains open until reviewed. Define exact profile IDs, transcript domains, claim and key sizes, version/type restrictions, canonical serialization, request target semantics, parser bounds and error semantics. Explicitly reject unsupported versions and duplicate/ambiguous encodings; prevent legacy fallback.
 - [ ] Review provider crate/API/feature compatibility, actual MSRV/platform support, entropy sources, dependency pinning/lockfile, unnecessary dependencies, key import and zeroization. Adopt published FIPS 204 known-answer vectors and independent interoperability fixtures with synthetic keys; execute at qualification stage. No bespoke cryptographic primitive or FIPS certification claims.
+  - [x] 2026-12-14 Cargo.lock tracked. Published vectors adopted and passing in development: NIST ACVP ML-DSA-65 sigVer external/pure (15/15, upstream commit pinned in tests/vectors), RFC 8032 Ed25519 TEST 1, draft-irtf-cfrg-xchacha-03 A.3.1 (+ tamper/AAD rejection), RFC 7636 PKCE, key-ID derivation.
+  - [ ] Open, owner decision: pqcrypto-mldsa 0.1.2 has no seeded keygen or deterministic signing, so ACVP ML-DSA keyGen/sigGen cannot run. Options: keep provider and accept sigVer-only evidence, or evaluate a provider with those APIs (e.g. RustCrypto ml-dsa) after review. MSRV, platform matrix, zeroization review open.
 - [ ] Audit unified gate, mandatory issuance binding, policy evidence (including missing deny-condition evidence), token lifetime and key/version separation. Review all low-level/legacy APIs, WASM and examples; fence unsupported authorization paths. Add negative tests and deterministic conformance vectors.
 
 ### P0 — real identity and trust boundaries
@@ -244,6 +250,7 @@ Every Claude Code session must:
 | 2026-12-14 | ec3073c | Cargo.lock tracked; stable-only rustfmt.toml; wasm-feature lints fixed |
 | 2026-12-14 | 09f9baf | Python/Go/TS SDKs pass their CI lint/type/test gates; CI fmt scoped to crate; CI TS job no longer masks failures with `\|\| true` |
 | 2026-12-14 | local dev runs at 09f9baf | Unit, Postgres integration and the HTTP smoke fixture (Python/Go/TS) pass. Development evidence only (PG14, no Docker); formal qualification still pending |
+| 2026-12-14 | stage 4: canonical v3 spec + published vectors (see git log) | spec/QAUTH-V3.md; tests/conformance_vectors.rs with NIST ACVP ML-DSA-65 sigVer, RFC 8032, XChaCha A.3.1, RFC 7636 (values copied from the published documents, not memory); historical specs bannered. Dev run: 5/5 vector tests pass (provider agrees with NIST on all 15 sigVer vectors) |
 | 2026-12-14 | stage 3: HTTP service hardening (see git log) | Pools, readiness, rate limit, deadlines, fallbacks, headers, graceful shutdown; mac_smoke checks /readyz, 404/405 and headers. Found and fixed during dev run: SIGTERM panic (synchronous clients dropped inside the async runtime) and stale pooled connections after a DB restart (idle probe). Dev runs: HTTP smoke via Python/Go/TS, live checks listed in spec/EXPERIMENTAL-HTTP-SERVICE.md, 3 DB tests, 56 lib + 3 service unit tests pass |
 | 2026-12-14 | stage 2: operator control plane (see git log) | Migration 0007, admin module, enrollment proof, qauth-admin, client `enrollment_proof` op, roles.sql/harness/CI wiring; mac_smoke registers/enrolls/withdraws via qauth-admin. Dev runs: admin test, retention test, state test, 56 unit tests pass; HTTP smoke passes via Python, Go and TypeScript; audit trail shows fixture admin login as actor |
 | 2026-12-14 | stage 1: bounded retention (see git log) | Migration 0006, purge API, qauth-retention bin, `postgres-tls` feature (shared TLS connect moved out of qauth-http), retention role in roles.sql, harness + CI run the new retention test. Dev runs: retention test pass (mutation of the watermark trigger caught), state test pass, HTTP smoke pass via Python and Go with 0006 applied |
