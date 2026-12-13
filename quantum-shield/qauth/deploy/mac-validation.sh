@@ -79,6 +79,10 @@ docker exec "$container" createdb -U postgres qauth_audit_test
 export QAUTH_AUDIT_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_audit_test sslmode=disable"
 cargo test --features postgres-state --test postgres_audit -- --ignored 2>&1 | tee "$report/audit.txt"
 unset QAUTH_AUDIT_TEST_DATABASE_URL
+docker exec "$container" createdb -U postgres qauth_race_test
+export QAUTH_RACE_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_race_test sslmode=disable"
+cargo test --features postgres-state --test postgres_concurrency -- --ignored 2>&1 | tee "$report/concurrency.txt"
+unset QAUTH_RACE_TEST_DATABASE_URL
 
 # Separate, fresh HTTP fixture database; no integration-test state reused.
 docker exec "$container" createdb -U postgres qauth_http_test

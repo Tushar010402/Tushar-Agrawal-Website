@@ -122,6 +122,11 @@ path = "examples/complete_flow.rs"
 name = "qauth_benchmarks"
 harness = false
 
+[[bench]]
+name = "v3_benchmarks"
+harness = false
+required-features = ["postgres-state"]
+
 [[bin]]
 name = "qauth-http"
 path = "src/bin/qauth-http.rs"

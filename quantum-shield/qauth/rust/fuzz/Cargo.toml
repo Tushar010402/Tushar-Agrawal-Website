@@ -12,7 +12,9 @@ libfuzzer-sys = "0.4"
 arbitrary = { version = "1", features = ["derive"] }
 
 [dependencies.qauth]
+package = "quantum-qauth"
 path = ".."
+features = ["postgres-state"]
 
 [[bin]]
 name = "fuzz_token_parsing"
@@ -48,3 +50,11 @@ path = "fuzz_targets/fuzz_encryption.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "fuzz_key_files"
+path = "fuzz_targets/fuzz_key_files.rs"
+test = false
+doc = false
+bench = false
+

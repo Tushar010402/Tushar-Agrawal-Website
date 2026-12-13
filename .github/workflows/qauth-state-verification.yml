@@ -111,6 +111,16 @@ jobs:
           mkdir -p verification-logs
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_audit_test"
           cargo test --features postgres-state --test postgres_audit -- --ignored --nocapture 2>&1 | tee verification-logs/audit.txt
+      - name: Disposable PostgreSQL concurrency races
+        if: always()
+        env:
+          PGPASSWORD: qauth-test-only
+          QAUTH_RACE_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_race_test sslmode=disable"
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_race_test"
+          cargo test --features postgres-state --test postgres_concurrency -- --ignored --nocapture 2>&1 | tee verification-logs/concurrency.txt
       - name: Preserve diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4

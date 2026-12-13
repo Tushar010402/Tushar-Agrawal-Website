@@ -96,3 +96,15 @@ cargo +nightly fuzz coverage fuzz_token_parsing
 - A successful fuzz run should show no crashes
 - Any crashes should be investigated as potential security issues
 - Report security issues to: tusharagrawal0104@gmail.com
+
+## v3 targets (2026-12-14)
+
+| Target | Exercises |
+|---|---|
+| `fuzz_token_parsing` | `QToken::from_bytes` (v3 envelope parser) |
+| `fuzz_proof_validation` | Hybrid request proof decode + verify (enrollment purpose); must never verify |
+| `fuzz_policy_evaluation` | `Policy::parse_validated` + evaluation of accepted documents |
+| `fuzz_key_files` | Sealed key sets, client identities, public key parsing; must never open |
+| `fuzz_signature_verification`, `fuzz_encryption` | Dual signature and AEAD primitives |
+
+**Status:** the crate compiles on stable. Run `cargo check --bins` in this directory to confirm; it depends on `quantum-qauth` with `postgres-state`. The fuzzers themselves have not been run: that needs nightly plus `cargo-fuzz`. The same properties run on stable in every `cargo test` through `tests/property_v3.rs` (proptest).
