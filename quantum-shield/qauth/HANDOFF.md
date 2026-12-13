@@ -55,7 +55,7 @@ All items below are **committed source, not runtime-qualified implementations**.
 | DB role boundary | migration 0005; deploy/roles.sql | Restricted issuer/resource/retention roles, row-lock marker and irreversible revocation flags |
 | Operator control plane + audit | migration 0007; src/admin.rs; src/authorization/enrollment.rs; src/bin/qauth-admin.rs; tests/postgres_admin.rs; spec/EXPERIMENTAL-CONTROL-PLANE.md | Audited EXECUTE-only admin functions, append-only audit (actor = session_user), hybrid key-enrollment proof of possession, one-way withdrawal; HTTP fixture now registers/enrolls/withdraws through it; dev-run passing (2026-12-14) |
 | Bounded retention | migration 0006; postgres_state::purge_expired_state; src/bin/qauth-retention.rs; tests/postgres_retention.rs | Watermark-guarded purge of expired nonces/assertions/codes/tokens/expired grants; dev-run passing (2026-12-14) |
-| HTTP reference server | rust/src/bin/qauth-http.rs | Loopback, fixed resource route, bounded worker concurrency, TLS edge design |
+| HTTP reference server | rust/src/bin/qauth-http.rs | Loopback, fixed resource route; per-role DB pools, /readyz, global rate limit, deadlines, JSON 404/405, security headers, graceful shutdown (2026-12-14, dev-run checked) |
 | Shared native client | rust/src/bin/qauth-client-v3.rs | Local framed IPC, independent ephemeral keypair, proof generation |
 | Fixture tooling | rust/src/bin/qauth-dev-tools.rs | Test-only key generation and synthetic assertion signing; never deploy |
 | Python bridge | sdks/python/qauth/v3.py | Native process wrapper |
@@ -148,6 +148,8 @@ Mark only with evidence. Distinguish a source-complete candidate from a qualifie
   - [x] 2026-12-14 Migration 0007 audited admin functions (EXECUTE-only `qauth_admin_runtime`), append-only audit log, `qauth-admin` CLI (no network admin surface), hybrid enrollment proof of possession (single use, no re-enrollment of withdrawn keys), one-way withdrawals with grant revocation. Development-run evidence only.
   - [ ] Open: consent lifecycle, operator approval/separation-of-duties workflow, key rotation ceremony beyond enroll-new/withdraw-old, audit read/export and retention, tenant self-service.
 - [ ] Complete HTTP integration with authenticated adapter trust boundary, exact authority/routing/canonicalization, TLS edge, headers/body limits, rate limiting, safe error mapping, cache-control, dependency readiness, bounded worker/pool lifecycle, connection timeouts and cancellation. The current fixed demo resource is not general-purpose production middleware.
+  - [x] 2026-12-14 Per-role connection pools (reuse except after DB-layer failure, idle probe and retirement), /readyz (roles + schema), global token-bucket rate limit (429 + Retry-After), configurable worker bound and request deadline, JSON 404/405, security headers, graceful SIGTERM shutdown. Development-run evidence only.
+  - [ ] Open: TLS edge/proxy configuration and per-client limits, authenticated identity-adapter channel, general resource middleware (beyond the fixed demo route), load/soak benchmarks.
 
 ### P0/P1 — durable state, sessions and policy
 
@@ -242,6 +244,7 @@ Every Claude Code session must:
 | 2026-12-14 | ec3073c | Cargo.lock tracked; stable-only rustfmt.toml; wasm-feature lints fixed |
 | 2026-12-14 | 09f9baf | Python/Go/TS SDKs pass their CI lint/type/test gates; CI fmt scoped to crate; CI TS job no longer masks failures with `\|\| true` |
 | 2026-12-14 | local dev runs at 09f9baf | Unit, Postgres integration and the HTTP smoke fixture (Python/Go/TS) pass. Development evidence only (PG14, no Docker); formal qualification still pending |
+| 2026-12-14 | stage 3: HTTP service hardening (see git log) | Pools, readiness, rate limit, deadlines, fallbacks, headers, graceful shutdown; mac_smoke checks /readyz, 404/405 and headers. Found and fixed during dev run: SIGTERM panic (synchronous clients dropped inside the async runtime) and stale pooled connections after a DB restart (idle probe). Dev runs: HTTP smoke via Python/Go/TS, live checks listed in spec/EXPERIMENTAL-HTTP-SERVICE.md, 3 DB tests, 56 lib + 3 service unit tests pass |
 | 2026-12-14 | stage 2: operator control plane (see git log) | Migration 0007, admin module, enrollment proof, qauth-admin, client `enrollment_proof` op, roles.sql/harness/CI wiring; mac_smoke registers/enrolls/withdraws via qauth-admin. Dev runs: admin test, retention test, state test, 56 unit tests pass; HTTP smoke passes via Python, Go and TypeScript; audit trail shows fixture admin login as actor |
 | 2026-12-14 | stage 1: bounded retention (see git log) | Migration 0006, purge API, qauth-retention bin, `postgres-tls` feature (shared TLS connect moved out of qauth-http), retention role in roles.sql, harness + CI run the new retention test. Dev runs: retention test pass (mutation of the watermark trigger caught), state test pass, HTTP smoke pass via Python and Go with 0006 applied |
 
