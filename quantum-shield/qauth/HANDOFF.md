@@ -1,0 +1,210 @@
+# QAuth — master engineering handoff
+
+**Owner:** Tushar Agrawal  
+**Updated:** 2026-12-13  
+**Repository:** https://github.com/Tushar010402/Tushar-Agrawal-Website  
+**Development branch:** qauth/security-hardening-20261213  
+**Draft PR:** https://github.com/Tushar010402/Tushar-Agrawal-Website/pull/1  
+**Master baseline:** cc27ccec0b68bcb74b68e7cbd22f3583ff0e2225  
+**Implementation snapshot:** b87acf7d039d1bfbf31aa51c222402796f11d984  
+**Snapshot count:** 18 commits ahead of master, 45 changed files. Subsequent handoff/development commits will change these counts.
+
+## 1. Mission and owner instructions
+
+Continue the existing experimental v3 QAuth implementation into a hardened, interoperable authentication and authorization platform. Do not rebuild existing work from scratch. Use the production architecture roadmap and this handoff as the shared source of truth for Claude Code, Codex and other contributors.
+
+Owner's requested sequence: complete remaining development on the existing isolated branch first, then perform formal build, integration, conformance, benchmark and security qualification on the Mac. Do not confuse written source or tests with successful execution. Development completion still requires source-level review and addressing critical known defects; verification failures are not waived. Formal testing is deferred until the owner initiates it. When told to test on Mac, use the existing disposable harness and retain evidence.
+
+The owner authorizes continuing development on this branch. Do not merge into master, deploy, publish packages, touch live website services, access/rotate production credentials or change unrelated projects without separate explicit permission. Preserve unrelated local changes; no force pushes or destructive Git commands. This repository is public: never publish credentials, private keys, raw tokens, assertions, real personal data or exploit recipes. The original website FastAPI/JWT administration flow and independent Quantum Shield library are outside this branch's implementation scope.
+
+## 2. Resume from current branch
+
+If starting a new checkout on Mac:
+
+```bash
+mkdir -p "$HOME/Projects"
+cd "$HOME/Projects"
+git clone --branch qauth/security-hardening-20261213 \
+  https://github.com/Tushar010402/Tushar-Agrawal-Website.git QAuth-development
+cd QAuth-development
+git status --short --branch
+git log -8 --oneline
+git fetch origin master
+git diff --stat cc27ccec0b68bcb74b68e7cbd22f3583ff0e2225...HEAD
+cd quantum-shield/qauth
+```
+
+If checkout exists, inspect the remote, status and branch, preserve local edits, fetch and fast-forward only if safe. Prefer a separate worktree from the live website. The snapshot SHA is evidence, not an instruction to reset. Check actual current HEAD and open PR before each session. Read this document, then the roadmap and linked specs. Resume the earliest unresolved dependency in section 6. Review existing code/tests before changes. Use small coherent commits on the development branch. Update the progress ledger and PR description after each increment.
+
+## 3. Source inventory and status
+
+All items below are **committed source, not runtime-qualified implementations**.
+
+| Component | Location | Current state |
+|---|---|---|
+| Architecture and threat model | PRODUCTION-ARCHITECTURE-ROADMAP.md | Committed first; production gates binding |
+| Hybrid cryptography | rust/src/crypto.rs; Cargo.toml | Ed25519 + candidate pinned pqcrypto-mldsa ML-DSA-65; build and FIPS 204 conformance pending |
+| Token envelope | rust/src/token.rs | Experimental v3; authenticated header/length/binding, encrypted claims, dual signatures, purpose checks |
+| Legacy request proof | rust/src/proof.rs | Local nonce hardening; not v3 authorization |
+| Unified hybrid resource gate | rust/src/request.rs | Token + dual client proof + tenant/grant/client binding + policy + authoritative state |
+| Policy | rust/src/policy.rs | Source-level deny precedence, strict fields, CIDR/MFA/time/owner constraints; full semantic audit pending |
+| Durable state | rust/src/postgres_state.rs; migration 0001 | PostgreSQL allowlist, atomic nonce reservation and revocation |
+| Code issuance/exchange | rust/src/authorization.rs; migration 0002 | Registered app/redirect/key, S256, proof, atomic code/grant/token creation |
+| Refresh/logout | rust/src/authorization/sessions.rs; migration 0003 | Opaque rotating refresh secrets, reuse detection, grant logout and registration withdrawal |
+| Identity handoff | rust/src/authorization/identity.rs; migration 0004 | Pinned signed adapter assertion; no real human-authentication provider implementation |
+| DB role boundary | migration 0005; deploy/roles.sql | Restricted issuer/resource roles, row-lock marker and irreversible revocation flags |
+| HTTP reference server | rust/src/bin/qauth-http.rs | Loopback, fixed resource route, bounded worker concurrency, TLS edge design |
+| Shared native client | rust/src/bin/qauth-client-v3.rs | Local framed IPC, independent ephemeral keypair, proof generation |
+| Fixture tooling | rust/src/bin/qauth-dev-tools.rs | Test-only key generation and synthetic assertion signing; never deploy |
+| Python bridge | sdks/python/qauth/v3.py | Native process wrapper |
+| Go bridge | sdks/go/qauth/v3/native.go | Native process wrapper |
+| TypeScript bridge | sdks/typescript/src/v3.ts | Native process wrapper |
+| Integration fixtures | rust/tests/postgres_state.rs; deploy/mac_smoke.py; SDK fixture drivers | Written, not executed |
+| Mac harness | deploy/mac-validation.sh; MAC-DEVELOPMENT-HANDOVER.md | Written one-command disposable build/database/HTTP fixture, all three wrappers |
+| CI | ../../.github/workflows/qauth-state-verification.yml; qauth-ci.yml | Failure, no passing runtime evidence |
+
+### Required reading
+
+- [Production architecture and implementation roadmap](PRODUCTION-ARCHITECTURE-ROADMAP.md)
+- [Envelope migration and v3 superseding note](spec/EXPERIMENTAL-V2-MIGRATION.md)
+- [Hybrid request gate](spec/EXPERIMENTAL-HYBRID-REQUEST-GATE.md)
+- [PostgreSQL state](spec/POSTGRES-SECURITY-STATE.md)
+- [Authorization service and sessions](spec/EXPERIMENTAL-AUTHORIZATION-SERVICE.md)
+- [Identity handoff](spec/EXPERIMENTAL-IDENTITY-HANDOFF.md)
+- [HTTP reference service](spec/EXPERIMENTAL-HTTP-SERVICE.md)
+- [V3 native client SDK](spec/EXPERIMENTAL-V3-CLIENT-SDK.md)
+- [Policy hardening](spec/EXPERIMENTAL-POLICY-HARDENING.md)
+- [Mac development handover](MAC-DEVELOPMENT-HANDOVER.md)
+
+Historical QAUTH-CORE.md, QTOKEN-FORMAT.md, QAUTH-POLICY.md, SDK examples and website copy may still describe v1. The explicit v3 implementation/migration notes govern this experimental branch until a reviewed canonical v3 specification replaces historical material. Do not present legacy Go, Python, TypeScript or WASM APIs as conformant v3.
+
+## 4. Protocol overview and security invariants
+
+Trusted external identity adapter authenticates human, verifies consent and transaction state, maps subject and approved application/policy, then signs a one-time identity assertion using its own pinned hybrid keys. Issuer validates assertion and enrollment, atomically consumes assertion ID and issues short-lived code. Client exchanges code with exact redirect/application, PKCE S256 and purpose-separated hybrid proof. One database transaction consumes code, creates grant/session, registers issued access token and stores a digest-only refresh secret. Resource API accepts only after authenticated envelope/claims, token purpose, tenant/grant/client binding, both proof signatures, exact request binding, policy and authoritative durable state checks. Refresh rotates secret and creates new token; freshly authenticated reuse revokes entire grant. Logout revokes the grant. The state adapter must deny missing or unavailable state.
+
+Current defaults: code 60 seconds; signed handoff maximum 120 seconds; proof freshness +/-60 seconds; access token 600 seconds; session idle 7 days, absolute 30 days. Version 0x03 is incompatible with v1/v2; reissue instead of fallback.
+
+HTTP reference routes:
+- GET /healthz (liveness only)
+- GET /.well-known/qauth-configuration (public verification keys only)
+- POST /v3/authorization-code (signed handoff, never raw browser credentials)
+- POST /v3/token (authorization_code, refresh_token, logout; separate signed purposes)
+- GET /v3/resource (fixed demo operation, server-owned policy context)
+
+See HTTP spec for exact payloads and environment. The server is a single configured tenant/issuer using software key files and bounded blocking workers; loopback behind trusted TLS proxy. Synthetic fixture has a logical HTTPS target but sends only loopback HTTP test traffic. No actual public TLS proxy/IdP integration is established. Never expose test tools or internal trusted issue_code method as a public login endpoint.
+
+## 5. Verified evidence and blockers
+
+GitHub source/commit/branch existence and PR state were confirmed. Master remains unchanged from the stated baseline. No deployment or package publication was performed.
+
+Latest implementation snapshot b87acf7d039d:
+- [QAuth CI/CD run 49136803305](https://github.com/Tushar010402/Tushar-Agrawal-Website/actions/runs/49136803305): completed, failure.
+- [Isolated state verification run 49136803294](https://github.com/Tushar010402/Tushar-Agrawal-Website/actions/runs/49136803294): completed, failure.
+- Prior implementation head d9445b9e008e also failed runs 49136469905 and 49136469943. Earlier runs 49108777518, 49109273097, 49109863001 and 49109863088 failed. Earlier job-log retrieval returned HTTP 404 / BlobNotFound; actual cause remains unestablished.
+- No successful Rust compilation, executable run, SQL migration, regression test, SDK fixture, benchmark, FIPS 204 known-answer verification or independent security audit was recorded in the development conversation. The authoring environment was not a validated Mac/Rust/PostgreSQL test environment.
+- Formal Mac qualification deferred by owner. Existing harness is written but not proven to pass.
+
+Never claim "all development done" merely from the source inventory. Never suppress errors, disable required checks, use "|| true" to hide test failures, drop negative tests or weaken cryptographic checks to get green CI. Investigate real diagnostics in the Mac phase. A provider/API mismatch or compile error is a development defect to fix.
+
+## 6. Remaining development queue (before declaring a qualification candidate)
+
+Mark only with evidence. Distinguish a source-complete candidate from a qualified release. The current reference implementation covers the basic flow but these are outstanding engineering tasks. Choose safe independent work if a dependency is blocked.
+
+### P0 — cryptographic correctness and reference profile
+
+- [ ] Reconcile v3 token/proof/identity/session/policy specs and README/demo/CLI documentation into one canonical reviewed contract. Define exact profile IDs, transcript domains, claim and key sizes, version/type restrictions, canonical serialization, request target semantics, parser bounds and error semantics. Explicitly reject unsupported versions and duplicate/ambiguous encodings; prevent legacy fallback.
+- [ ] Review provider crate/API/feature compatibility, actual MSRV/platform support, entropy sources, dependency pinning/lockfile, unnecessary dependencies, key import and zeroization. Adopt published FIPS 204 known-answer vectors and independent interoperability fixtures with synthetic keys; execute at qualification stage. No bespoke cryptographic primitive or FIPS certification claims.
+- [ ] Audit unified gate, mandatory issuance binding, policy evidence (including missing deny-condition evidence), token lifetime and key/version separation. Review all low-level/legacy APIs, WASM and examples; fence unsupported authorization paths. Add negative tests and deterministic conformance vectors.
+
+### P0 — real identity and trust boundaries
+
+- [ ] Implement concrete standards-based trusted identity adapter (configurable OIDC provider recommended; owner must choose real provider before production). Use maintained library for actual IdP verification, issuer/audience/key trust, nonce/state, PKCE, redirect binding, auth freshness/assurance, subject mapping and consent. Implement durable, one-time browser transaction state, CSRF and secure BFF cookies; use only local synthetic test provider during development. Never sign arbitrary untrusted user-supplied claims or repurpose fixture signer for real auth.
+- [ ] Build approved application/client registration and key enrollment proof ceremony, rotation and withdrawal control plane. Registration database tables exist, but admin APIs and secure enrollment/consent lifecycle are not complete. Ensure tenant and application scope, least-privilege administrative operations and audit. No unauthenticated admin endpoints.
+- [ ] Complete HTTP integration with authenticated adapter trust boundary, exact authority/routing/canonicalization, TLS edge, headers/body limits, rate limiting, safe error mapping, cache-control, dependency readiness, bounded worker/pool lifecycle, connection timeouts and cancellation. The current fixed demo resource is not general-purpose production middleware.
+
+### P0/P1 — durable state, sessions and policy
+
+- [ ] Review existing SQL 0001–0005 and roles.sql; add stronger tests for owner/issuer/resource privilege isolation, row locks, transactional application/client/key revoke and no-reactivation constraints. Verify concurrent refresh, revoke versus resource, duplicate code/assertion/proof, timeout, rollback, lost response and uncertain commit behavior. Test logout behavior, absolute/idle expiry, expired/consumed refresh, wrong client and restart. No stale-state failover or silent acceptance.
+- [ ] Design and implement bounded proof nonce, identity assertion, code and refresh retention with conservative clock-rollback and restore safeguards. Never remove records still required for replay or reuse detection. Add durable audit/outbox, recovery/runbooks and safe database writer/readiness rules. Add secure connection pooling and worker supervision.
+- [ ] Complete versioned tenant policy lifecycle/admin and trusted attribute/relationship sources. Strictly reject unsupported rule semantics; no ignored security conditions. Ensure policy changes and revocation semantics apply to live grants according to documented policy. Define and test safe rollback.
+
+### P1 — SDK and operational development
+
+- [ ] Extend existing native bridge and HTTP fixture into validated wrapper contracts; add direct SDK tests for malformed IPC, deadlines and lifecycle. Ephemeral process keys are not persistent identity. Implement secure platform key storage, packaging/native ABI/BFF strategy, and browser/WASM support or explicitly scope unsupported targets out with owner approval. All conformant SDKs must share the same cryptographic protocol and never downgrade.
+- [ ] Review and extend existing deploy/mac-validation.sh and deploy/mac_smoke.py; don't rewrite them unnecessarily. Add missing negative/race/role tests, fixture assertions for all five migrations, independent conformance vectors and cross-platform SDK tests. Ensure isolated fixture credentials and keys are never logged or committed. Add native format/clippy/audit/fuzz/benchmark tasks, record failure accurately. Real TLS/proxy and real IdP qualification are distinct from the loopback synthetic smoke fixture.
+- [ ] Add secure issuer key management lifecycle, controlled rotation/retirement, audience/tenant encryption-key scope and KMS/HSM/keystore integration as applicable. Complete deployment/config templates and TLS reverse proxy, safe monitoring, redacted structured audit, dependency/security review, reproducible build and release provenance. Production deployment and package publishing remain unauthorized.
+- [ ] Finish release/migration plan, security response docs and qualification evidence template. Benchmark against modern OAuth/OIDC+DPoP/mTLS; don't assert QAuth superiority before measured comparison. Review legacy website docs/claims for migration needs, but do not modify live site in this branch.
+
+## 7. Mac qualification runbook — when owner starts testing
+
+The committed harness is the primary entry point, not an instruction to create another harness. Prerequisites: Intel or Apple Silicon Mac, current stable Rust (declared 1.85 floor not verified), Xcode CLT, Git, Docker Desktop running, Python 3.9+, Go 1.21+, Node 20+ and npm. Check disk/RAM and toolchain first. Do not install packages on the owner's machine without authorization. Use a separate checkout and no real credentials. From QAuth directory:
+
+```bash
+uname -m
+sw_vers
+git status --short --branch
+git rev-parse HEAD
+rustc -Vv
+cargo -V
+clang --version
+python3 --version
+go version
+node --version
+docker version
+df -h .
+QAUTH_RUN_DISPOSABLE_FIXTURE=1 bash deploy/mac-validation.sh
+```
+
+Read [MAC-DEVELOPMENT-HANDOVER.md](MAC-DEVELOPMENT-HANDOVER.md) and script source first. Script runs Rust library tests with http-service, builds debug qauth-http/qauth-client-v3/qauth-dev-tools, creates fresh private-loopback PostgreSQL 16 container and runs ignored DB integration test against qauth_test. It then creates separate qauth_http_test, applies 0001–0005, sets restricted roles, generates independent temporary issuer/adapter keys, starts a loopback service, runs synthetic HTTP fixture through Python, Go and TypeScript drivers, and exercises assertion replay, code reuse, resource proof replay, refresh rotation, reuse revocation, logout and application withdrawal. Logs are stored in a private temporary report directory. Cleanup should affect only script-created resources. No real human login or public HTTPS/IdP integration is tested. Inspect scripts before execution. No production DB or server credentials are needed.
+
+A nonzero exit is a real failure. Capture exact diagnostics and fix on this branch. Repeat with a fresh fixture. Do not apply migrations to the live database. Do not run cargo publish or release scripts. Do not use shell tracing or upload unredacted report logs.
+
+Additional native qualification commands from qauth/rust/ (run and record each result separately):
+
+```bash
+cargo metadata --no-deps --format-version 1
+cargo fmt --all -- --check
+cargo check --lib --features postgres-state
+cargo check --bins --features http-service
+cargo test --doc
+cargo test --all-targets --features http-service
+cargo clippy --all-targets --features http-service -- -D warnings
+cargo build --release --features http-service --bin qauth-http \
+  --bin qauth-client-v3 --bin qauth-dev-tools
+```
+
+Review actual dependency lockfile and run dependency audit (cargo-audit installed with owner approval). Review WASM/legacy/all-features separately; the native fixture does not qualify legacy APIs or unsupported targets. Add conformance, fuzz, performance, concurrency, failure-injection and recovery tests as defined in roadmap. Use published vectors, not self-generated round trips alone. Benchmark on documented hardware: p50/p95/p99 latency, CPU, memory, throughput, header/wire size and DB lock latency. Compare against modern OAuth/OIDC+DPoP/mTLS. Performance values in roadmap are proposed targets, not achieved results.
+
+## 8. Definition of done and session contract
+
+Development candidate: planned source features and integration wiring completed or explicitly scoped out with owner approval, authored tests and disposable harness, reviewed migration/operating docs, known critical source issues addressed, exact candidate commit identified. This is NOT a qualified release.
+
+Qualified candidate: actual passing builds and required tests, standard vectors and interoperability, audited role isolation, negative cases, concurrent replay/revocation and refresh, recovery/restore and performance evidence, security review and resolved/accepted risks. Independent cryptographic review and separate owner approval are required before merge/deployment/publication. Do not mark production ready based on a smoke test.
+
+Every Claude Code session must:
+1. Read this handoff and roadmap, verify HEAD, inspect local work and latest CI/PR.
+2. Work from the earliest incomplete dependency. Preserve prior work and respect the owner's development-first/testing-later instruction.
+3. Commit focused changes to the same development branch, never master. Do not force push. If blocked, record actual blocker and continue independent authorized work.
+4. Update this ledger with date, commit, source files, completed items, remaining tasks, command/exit codes if run, known limitations and next action. Store redacted evidence in the repository only when appropriate; no secrets. Update draft PR summary so it matches actual state.
+5. Report separate statuses: committed/source-complete, compiled, tests passed, conformance-qualified, externally audited, deployed. Never fabricate evidence.
+
+## 9. Progress ledger (append future entries)
+
+| Date | Commit/evidence | Result |
+|---|---|---|
+| 2026-12-13 | 9fda973ab438 | Architecture roadmap before code |
+| 2026-12-13 | 97f16fa5eace, 01c890604354 | Envelope/binding and nonce source hardening |
+| 2026-12-13 | 72a87e81507b, 67ee5c7d5178 | Candidate ML-DSA-65 migration and hybrid gate |
+| 2026-12-13 | 60828e6ca75b, 03fa4c6f8bfa | Durable PostgreSQL state and authored integration tests |
+| 2026-12-13 | d9656dd75874, dc58c79e1294 | Code issuance/PKCE and integration test source |
+| 2026-12-13 | 247d362cdb8b | Refresh rotation, grant logout, withdrawal triggers |
+| 2026-12-13 | 7f1f0e24d576 | Signed identity handoff |
+| 2026-12-13 | 32302e6c8245 | Native HTTP reference service |
+| 2026-12-13 | 1d1c0e2c872d | Shared native client and three SDK wrappers, fixture tools |
+| 2026-12-13 | d9445b9e008e | Policy and exact HTTP routing hardening |
+| 2026-12-13 | abf02ff1d9e3 | Mac harness, role boundaries and initial HTTP smoke |
+| 2026-12-13 | b87acf7d039d | Python/Go/TypeScript HTTP fixture coverage authored |
+| 2026-12-13 | CI 49136803305, 49136803294 | Both failed. No passing runtime evidence. Formal Mac validation deferred. |
+| 2026-12-13 | HANDOFF.md + CLAUDE.md | Continuation ledger and runbook; documentation only |
+
+**Next action:** follow section 6, focusing on canonical v3 specification, real verified identity/registration integration and security-critical state/operational gaps. Reuse existing Mac harness. Do not assume source or verification completion. Update this handoff after every work session. When the owner starts Mac testing, follow section 7, fix real failures and retain reproducible evidence.
