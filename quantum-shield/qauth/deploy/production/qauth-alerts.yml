@@ -1,0 +1,28 @@
+# Prometheus alert rules for QAuth (template; not validated with promtool).
+groups:
+  - name: qauth
+    rules:
+      - alert: QAuthSigningKeyExpiringSoon
+        expr: qauth_signing_key_seconds_remaining < 14 * 86400
+        for: 1h
+        annotations: {summary: "Current QAuth signing key stops signing within 14 days; generate and activate the next key set."}
+      - alert: QAuthNoSigningKey
+        expr: qauth_signing_key_seconds_remaining < 0
+        for: 1m
+        annotations: {summary: "No QAuth key can sign: issuance is failing closed."}
+      - alert: QAuthKeystoreReloadFailing
+        expr: qauth_keystore_healthy == 0
+        for: 5m
+        annotations: {summary: "Keystore reloads are failing; retirements may not be in effect. /readyz is failing."}
+      - alert: QAuthUnavailableResponses
+        expr: sum(rate(qauth_http_requests_total{status="503"}[5m])) by (service) > 1
+        for: 5m
+        annotations: {summary: "QAuth answers 503 (database, policy, deadline or capacity)."}
+      - alert: QAuthRateLimited
+        expr: sum(rate(qauth_http_requests_total{status="429"}[5m])) by (service) > 5
+        for: 10m
+        annotations: {summary: "Global rate limit is shedding load."}
+      - alert: QAuthResourceLatencyHigh
+        expr: rate(qauth_http_request_seconds_sum{route="/v3/resource"}[5m]) / rate(qauth_http_request_seconds_count{route="/v3/resource"}[5m]) > 0.05
+        for: 10m
+        annotations: {summary: "Mean resource authorization latency above 50 ms (roadmap target p95 <= 30 ms distributed)."}

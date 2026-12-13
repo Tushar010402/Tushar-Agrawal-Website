@@ -696,6 +696,58 @@ async fn main() {
     // Keep one handle so the final drop (pooled synchronous clients) happens
     // on a blocking thread after shutdown, not inside the async runtime.
     let owned = state.clone();
+    let observer = qauth::http_support::Observer::new(
+        "qauth-http",
+        &[
+            "/healthz",
+            "/readyz",
+            "/.well-known/qauth-configuration",
+            "/v3/authorization-code",
+            "/v3/token",
+            "/v3/resource",
+        ],
+    );
+    let gauge_state = state.clone();
+    if let Err(e) = qauth::http_support::serve_metrics(observer.clone(), move || {
+        let now = chrono::Utc::now().timestamp();
+        let remaining = gauge_state
+            .keys
+            .ring()
+            .ok()
+            .and_then(|r| {
+                r.signing(now)
+                    .ok()
+                    .map(|k| (k.window.sign_until - now) as f64)
+            })
+            .unwrap_or(-1.0);
+        vec![
+            (
+                "qauth_db_pool_idle_issuer",
+                "Idle pooled issuance connections.",
+                gauge_state.issuer_pool.idle_len() as f64,
+            ),
+            (
+                "qauth_db_pool_idle_resource",
+                "Idle pooled resource connections.",
+                gauge_state.resource_pool.idle_len() as f64,
+            ),
+            (
+                "qauth_signing_key_seconds_remaining",
+                "Seconds until the current signing key stops signing (-1: none).",
+                remaining,
+            ),
+            (
+                "qauth_keystore_healthy",
+                "1 while keystore reloads succeed.",
+                if gauge_state.keys.healthy() { 1.0 } else { 0.0 },
+            ),
+        ]
+    })
+    .await
+    {
+        eprintln!("QAuth metrics listener refused: {e}");
+        std::process::exit(1);
+    }
     if state.keys.store.is_some() {
         let keys_state = state.clone();
         tokio::spawn(async move {
@@ -717,6 +769,10 @@ async fn main() {
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(DefaultBodyLimit::max(65_536))
+        .layer(axum::middleware::from_fn_with_state(
+            observer.clone(),
+            qauth::http_support::observe,
+        ))
         .with_state(state);
     let listener = tokio::net::TcpListener::bind(addr)
         .await

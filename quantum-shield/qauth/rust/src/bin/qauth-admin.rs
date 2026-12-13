@@ -11,6 +11,9 @@
 //! | `activate-policy`    | `policy_ref`, `version`, `document_sha256` (activate / roll back)|
 //! | `list-policies`      | none                                                            |
 //! | `get-policy`         | `policy_ref`, `version`                                         |
+//! | `restore-fence`      | `restore_point` (Unix s), `revoke_all_grants` (DR, see RUNBOOK)   |
+//! | `audit-verify`       | none (QAUTH_AUDITOR_DATABASE_URL; exit 1 when the chain breaks) |
+//! | `audit-export`       | `after_event_id`, `limit` (auditor login)                       |
 //! | `withdraw-consent`   | `subject` or `oidc_issuer`+`oidc_subject`, `application_id`,    |
 //! |                      | `audience`, `policy_ref` (also revokes those grants)            |
 //! | `create-application` | `application_id`                                                |
@@ -45,10 +48,12 @@ struct ClientKeys {
     mldsa65: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct Input {
+    #[serde(default)]
     tenant: String,
+    #[serde(default)]
     issuer: String,
     kind: Option<String>,
     subject: Option<String>,
@@ -65,6 +70,10 @@ struct Input {
     document: Option<serde_json::Value>,
     version: Option<i32>,
     document_sha256: Option<String>,
+    restore_point: Option<i64>,
+    revoke_all_grants: Option<bool>,
+    after_event_id: Option<i64>,
+    limit: Option<i32>,
 }
 
 fn need(v: &Option<String>, name: &str) -> Result<String, String> {
@@ -87,13 +96,41 @@ fn describe(e: QAuthError) -> String {
 }
 
 fn run(command: &str, input: Input) -> Result<serde_json::Value, String> {
+    let dev = std::env::var("QAUTH_DEV_DB_NO_TLS").ok().as_deref() == Some("1");
+    // Audit commands use a separate, read-only auditor login.
+    if command == "audit-verify" || command == "audit-export" {
+        let url = Zeroizing::new(
+            std::env::var("QAUTH_AUDITOR_DATABASE_URL")
+                .map_err(|_| "QAUTH_AUDITOR_DATABASE_URL is not set".to_string())?,
+        );
+        let mut db =
+            connect_authoritative(&url, dev).map_err(|_| "database unavailable".to_string())?;
+        return if command == "audit-verify" {
+            let s = qauth::admin::audit_verify(&mut db).map_err(describe)?;
+            Ok(
+                json!({"ok": s.first_bad_event_id.is_none(), "intact": s.first_bad_event_id.is_none(),
+                "first_bad_event_id": s.first_bad_event_id, "events": s.events,
+                "head_event_id": s.head_event_id, "head_sha256": s.head_sha256}),
+            )
+        } else {
+            let events = qauth::admin::audit_export(
+                &mut db,
+                input.after_event_id.unwrap_or(0),
+                input.limit.unwrap_or(1000),
+            )
+            .map_err(describe)?;
+            Ok(json!({"ok": true, "events": events}))
+        };
+    }
     let url = Zeroizing::new(
         std::env::var("QAUTH_ADMIN_DATABASE_URL")
             .map_err(|_| "QAUTH_ADMIN_DATABASE_URL is not set".to_string())?,
     );
-    let dev = std::env::var("QAUTH_DEV_DB_NO_TLS").ok().as_deref() == Some("1");
     let mut db =
         connect_authoritative(&url, dev).map_err(|_| "database unavailable".to_string())?;
+    if input.tenant.is_empty() || input.issuer.is_empty() {
+        return Err("tenant and issuer are required".into());
+    }
     let mut admin = AdminService::new(&mut db, &input.tenant, &input.issuer);
     match command {
         "create-scope" => admin.create_scope().map_err(describe)?,
@@ -156,6 +193,17 @@ fn run(command: &str, input: Input) -> Result<serde_json::Value, String> {
             let document: serde_json::Value = serde_json::from_str(&document)
                 .map_err(|_| "stored document is not JSON".to_string())?;
             return Ok(json!({"ok": true, "document": document, "document_sha256": digest}));
+        },
+        "restore-fence" => {
+            let revoked = admin
+                .restore_fence(
+                    input.restore_point.ok_or("missing field: restore_point")?,
+                    input
+                        .revoke_all_grants
+                        .ok_or("missing field: revoke_all_grants")?,
+                )
+                .map_err(describe)?;
+            return Ok(json!({"ok": true, "revoked_grants": revoked}));
         },
         "create-application" => admin
             .create_application(&need(&input.application_id, "application_id")?)
@@ -240,12 +288,24 @@ fn main() {
         if raw.len() > 262_144 {
             return Err("input too large".into());
         }
-        let input: Input =
-            serde_json::from_slice(&raw).map_err(|_| "invalid JSON input".to_string())?;
+        // Audit commands are not scope-bound and may have empty input.
+        let input: Input = if raw.iter().all(u8::is_ascii_whitespace)
+            && (args[1] == "audit-verify" || args[1] == "audit-export")
+        {
+            Input::default()
+        } else {
+            serde_json::from_slice(&raw).map_err(|_| "invalid JSON input".to_string())?
+        };
         run(&args[1], input)
     })();
     match result {
-        Ok(v) => println!("{v}"),
+        Ok(v) => {
+            println!("{v}");
+            // A broken audit chain is a failure for schedulers and monitors.
+            if v["ok"] == serde_json::Value::Bool(false) {
+                std::process::exit(1);
+            }
+        },
         Err(message) => {
             println!("{}", json!({"ok": false, "error": message}));
             std::process::exit(1);

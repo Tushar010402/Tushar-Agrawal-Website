@@ -75,6 +75,10 @@ docker exec "$container" createdb -U postgres qauth_keys_test
 export QAUTH_KEYS_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_keys_test sslmode=disable"
 cargo test --features postgres-state --test postgres_keys -- --ignored 2>&1 | tee "$report/keys.txt"
 unset QAUTH_KEYS_TEST_DATABASE_URL
+docker exec "$container" createdb -U postgres qauth_audit_test
+export QAUTH_AUDIT_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_audit_test sslmode=disable"
+cargo test --features postgres-state --test postgres_audit -- --ignored 2>&1 | tee "$report/audit.txt"
+unset QAUTH_AUDIT_TEST_DATABASE_URL
 
 # Separate, fresh HTTP fixture database; no integration-test state reused.
 docker exec "$container" createdb -U postgres qauth_http_test
@@ -85,6 +89,7 @@ issuer_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 resource_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 admin_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 adapter_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+auditor_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 # Credentials below are random, disposable, and never printed to report.
 docker exec -i "$container" psql -X -U postgres -d qauth_http_test -v ON_ERROR_STOP=1 >/dev/null <<SQL
 CREATE ROLE qauth_issuer_runtime NOLOGIN NOSUPERUSER;
@@ -92,16 +97,19 @@ CREATE ROLE qauth_resource_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_retention_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_admin_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_adapter_runtime NOLOGIN NOSUPERUSER;
+CREATE ROLE qauth_auditor_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_fixture_issuer LOGIN NOSUPERUSER PASSWORD '$issuer_password';
 CREATE ROLE qauth_fixture_resource LOGIN NOSUPERUSER PASSWORD '$resource_password';
 CREATE ROLE qauth_fixture_admin LOGIN NOSUPERUSER PASSWORD '$admin_password';
 CREATE ROLE qauth_fixture_adapter LOGIN NOSUPERUSER PASSWORD '$adapter_password';
+CREATE ROLE qauth_fixture_auditor LOGIN NOSUPERUSER PASSWORD '$auditor_password';
 GRANT qauth_issuer_runtime TO qauth_fixture_issuer;
 GRANT qauth_resource_runtime TO qauth_fixture_resource;
 GRANT qauth_admin_runtime TO qauth_fixture_admin;
 GRANT qauth_adapter_runtime TO qauth_fixture_adapter;
+GRANT qauth_auditor_runtime TO qauth_fixture_auditor;
 REVOKE CONNECT ON DATABASE qauth_http_test FROM PUBLIC;
-GRANT CONNECT ON DATABASE qauth_http_test TO qauth_fixture_issuer,qauth_fixture_resource,qauth_fixture_admin,qauth_fixture_adapter;
+GRANT CONNECT ON DATABASE qauth_http_test TO qauth_fixture_issuer,qauth_fixture_resource,qauth_fixture_admin,qauth_fixture_adapter,qauth_fixture_auditor;
 SQL
 docker exec -i "$container" psql -X -U postgres -d qauth_http_test -v ON_ERROR_STOP=1 \
   < "$root/deploy/roles.sql" >> "$report/migrations.txt" 2>&1
@@ -268,4 +276,7 @@ fi
 ) 2>&1 | tee "$report/typescript-build.txt"
 QAUTH_FIXTURE_CLIENT="$root/sdks/typescript/test-support/v3-fixture-driver.cjs" QAUTH_FIXTURE_WITHDRAW_APP=1 \
   python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-typescript.txt"
+# Every audited change made during this run must form an intact hash chain.
+QAUTH_AUDITOR_DATABASE_URL="host=127.0.0.1 port=$db_port user=qauth_fixture_auditor password=$auditor_password dbname=qauth_http_test" \
+  "$QAUTH_FIXTURE_ADMIN" audit-verify < /dev/null | tee "$report/audit-chain.txt" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["intact"], "audit chain broken"; print("audit chain intact:", d["events"], "events")'
 echo "PASS: native core, PostgreSQL, all three SDK HTTP fixture gates and the OIDC adapter flow (mock provider). Keycloak integration (deploy/keycloak), independent audit and production tests are still required."

@@ -90,6 +90,66 @@ pub fn parse_client_public_keys(ed25519: &str, mldsa65: &str) -> Result<IssuerVe
     crate::keyfile::parse_public_keys(ed25519, mldsa65)
 }
 
+/// Result of an audit chain verification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditChainStatus {
+    /// First event that does not verify; `None` when the chain is intact.
+    pub first_bad_event_id: Option<i64>,
+    /// Events checked.
+    pub events: i64,
+    /// Head of the chain (ship off-host to detect tail truncation).
+    pub head_event_id: i64,
+    /// Head hash, lowercase hex.
+    pub head_sha256: String,
+}
+
+/// Verify the whole audit chain. Connect as `qauth_auditor_runtime`.
+pub fn audit_verify(db: &mut Client) -> Result<AuditChainStatus> {
+    let r = db
+        .query_one(
+            "SELECT first_bad_event_id, events, head_event_id, head_sha256
+             FROM qauth_security.audit_verify_chain()",
+            &[],
+        )
+        .map_err(admin_error)?;
+    Ok(AuditChainStatus {
+        first_bad_event_id: r.get(0),
+        events: r.get(1),
+        head_event_id: r.get(2),
+        head_sha256: r.get(3),
+    })
+}
+
+/// Export up to `limit` (1..=10000) audit events after `after`, with their
+/// chain hashes, as JSON objects. Connect as `qauth_auditor_runtime`.
+pub fn audit_export(db: &mut Client, after: i64, limit: i32) -> Result<Vec<Value>> {
+    let rows = db
+        .query(
+            "SELECT event_id, recorded_at_ms, actor, action, tenant, issuer, target::text,
+                    prev_sha256, row_sha256
+             FROM qauth_security.audit_export($1,$2)",
+            &[&after, &limit],
+        )
+        .map_err(admin_error)?;
+    rows.iter()
+        .map(|r| {
+            let target: String = r.get(6);
+            Ok(json!({
+                "event_id": r.get::<_, i64>(0),
+                "recorded_at_ms": r.get::<_, i64>(1),
+                "actor": r.get::<_, String>(2),
+                "action": r.get::<_, String>(3),
+                "tenant": r.get::<_, String>(4),
+                "issuer": r.get::<_, String>(5),
+                "target": serde_json::from_str::<Value>(&target)
+                    .map_err(|_| QAuthError::InvalidInput("audit target".into()))?,
+                "prev_sha256": r.get::<_, String>(7),
+                "row_sha256": r.get::<_, String>(8),
+            }))
+        })
+        .collect()
+}
+
 /// Operator session bound to one tenant/issuer scope.
 pub struct AdminService<'a> {
     db: &'a mut Client,
@@ -268,6 +328,18 @@ impl<'a> AdminService<'a> {
             .map_err(admin_error)?
             .ok_or_else(|| QAuthError::InvalidInput("no such policy version".into()))?;
         Ok((row.get(0), row.get(1)))
+    }
+
+    /// Disaster recovery: fence a restored database (see
+    /// `admin_restore_fence`). Returns the number of grants revoked.
+    pub fn restore_fence(&mut self, restore_point: i64, revoke_all_grants: bool) -> Result<i64> {
+        self.db
+            .query_one(
+                "SELECT qauth_security.admin_restore_fence($1,$2)",
+                &[&restore_point, &revoke_all_grants],
+            )
+            .map(|r| r.get(0))
+            .map_err(admin_error)
     }
 
     /// Withdraw a remembered OIDC-adapter consent and revoke the subject's

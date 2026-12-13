@@ -1,7 +1,8 @@
--- Apply with schema owner AFTER migrations 0001-0010.
+-- Apply with schema owner AFTER migrations 0001-0011.
 -- The database administrator must create qauth_issuer_runtime,
--- qauth_resource_runtime, qauth_retention_runtime, qauth_admin_runtime and
--- qauth_adapter_runtime as distinct NOLOGIN, NOSUPERUSER group roles.
+-- qauth_resource_runtime, qauth_retention_runtime, qauth_admin_runtime,
+-- qauth_adapter_runtime and qauth_auditor_runtime as distinct NOLOGIN,
+-- NOSUPERUSER group roles.
 -- Use separate LOGIN roles with only the corresponding group membership.
 -- Do not use the migration owner or a superuser for runtime connections.
 BEGIN;
@@ -49,8 +50,14 @@ GRANT EXECUTE ON FUNCTION
     qauth_security.admin_list_policies(text,text),
     qauth_security.admin_get_policy(text,text,text,integer),
     qauth_security.admin_record_issuer_key(text,text,text,text,text,bigint,bigint,bigint,bigint,boolean),
-    qauth_security.admin_list_issuer_keys(text,text)
+    qauth_security.admin_list_issuer_keys(text,text),
+    qauth_security.admin_restore_fence(bigint,boolean)
     TO qauth_admin_runtime;
+-- Auditors: verify and export the hash-chained audit log; nothing else.
+GRANT USAGE ON SCHEMA qauth_security TO qauth_auditor_runtime;
+GRANT EXECUTE ON FUNCTION qauth_security.audit_verify_chain(),
+    qauth_security.audit_export(bigint,integer)
+    TO qauth_auditor_runtime;
 -- Resource services read only the active policy versions (migration 0009).
 GRANT EXECUTE ON FUNCTION qauth_security.active_policies(text,text) TO qauth_resource_runtime;
 GRANT EXECUTE ON FUNCTION qauth_security.purge_expired_adapter_state(integer,integer)

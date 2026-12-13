@@ -135,10 +135,186 @@ pub async fn shutdown_signal() {
     }
 }
 
+/// Request metrics and structured access logging shared by the QAuth HTTP
+/// services. Labels come from a fixed route list (bounded cardinality); no
+/// query strings, headers or bodies are recorded, so no secret reaches logs
+/// or metrics.
+pub struct Observer {
+    service: &'static str,
+    routes: &'static [&'static str],
+    counts: std::sync::Mutex<std::collections::BTreeMap<(String, u16), u64>>,
+    latency: std::sync::Mutex<std::collections::BTreeMap<String, (u64, u64)>>,
+    access_log: bool,
+}
+
+impl Observer {
+    /// `routes` are the exact paths reported as labels; anything else is "other".
+    pub fn new(service: &'static str, routes: &'static [&'static str]) -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            service,
+            routes,
+            counts: std::sync::Mutex::new(Default::default()),
+            latency: std::sync::Mutex::new(Default::default()),
+            access_log: env::var("QAUTH_ACCESS_LOG").ok().as_deref() != Some("0"),
+        })
+    }
+
+    fn label(&self, path: &str) -> &'static str {
+        self.routes
+            .iter()
+            .copied()
+            .find(|r| *r == path)
+            .unwrap_or("other")
+    }
+
+    fn record(&self, route: &str, status: u16, micros: u64) {
+        if let Ok(mut c) = self.counts.lock() {
+            *c.entry((route.to_owned(), status)).or_default() += 1;
+        }
+        if let Ok(mut l) = self.latency.lock() {
+            let e = l.entry(route.to_owned()).or_default();
+            e.0 += 1;
+            e.1 = e.1.saturating_add(micros);
+        }
+    }
+
+    /// Prometheus text exposition, plus caller-supplied gauges
+    /// `(name, help, value)`.
+    pub fn render(&self, gauges: &[(&str, &str, f64)]) -> String {
+        use std::fmt::Write;
+        let mut out = String::new();
+        let svc = self.service;
+        out.push_str("# HELP qauth_http_requests_total HTTP requests by route and status.\n");
+        out.push_str("# TYPE qauth_http_requests_total counter\n");
+        if let Ok(c) = self.counts.lock() {
+            for ((route, status), n) in c.iter() {
+                let _ = writeln!(
+                    out,
+                    "qauth_http_requests_total{{service=\"{svc}\",route=\"{route}\",status=\"{status}\"}} {n}"
+                );
+            }
+        }
+        out.push_str("# HELP qauth_http_request_seconds Request latency by route.\n");
+        out.push_str("# TYPE qauth_http_request_seconds summary\n");
+        if let Ok(l) = self.latency.lock() {
+            for (route, (n, micros)) in l.iter() {
+                let _ = writeln!(
+                    out,
+                    "qauth_http_request_seconds_sum{{service=\"{svc}\",route=\"{route}\"}} {:.6}",
+                    *micros as f64 / 1e6
+                );
+                let _ = writeln!(
+                    out,
+                    "qauth_http_request_seconds_count{{service=\"{svc}\",route=\"{route}\"}} {n}"
+                );
+            }
+        }
+        for (name, help, value) in gauges {
+            let _ = writeln!(out, "# HELP {name} {help}\n# TYPE {name} gauge");
+            let _ = writeln!(out, "{name}{{service=\"{svc}\"}} {value}");
+        }
+        out
+    }
+}
+
+/// Middleware: request ID header, metrics and one JSON access-log line per
+/// request (timestamp, request ID, method, route label, status, latency).
+pub async fn observe(
+    axum::extract::State(observer): axum::extract::State<std::sync::Arc<Observer>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let started = Instant::now();
+    let method = request.method().as_str().to_owned();
+    let route = observer.label(request.uri().path());
+    let request_id = hex::encode(rand::random::<[u8; 12]>());
+    let mut response = next.run(request).await;
+    let status = response.status().as_u16();
+    let micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+    observer.record(route, status, micros);
+    if let Ok(v) = HeaderValue::from_str(&request_id) {
+        response.headers_mut().insert("x-request-id", v);
+    }
+    if observer.access_log {
+        eprintln!(
+            "{}",
+            json!({
+                "ts": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                "service": observer.service,
+                "request_id": request_id,
+                "method": method,
+                "route": route,
+                "status": status,
+                "latency_ms": micros as f64 / 1000.0,
+            })
+        );
+    }
+    response
+}
+
+/// Serve `/metrics` on a separate loopback listener (`QAUTH_METRICS_BIND`),
+/// never on the public listener. `gauges` is evaluated per scrape.
+pub async fn serve_metrics<F>(observer: std::sync::Arc<Observer>, gauges: F) -> Result<()>
+where
+    F: Fn() -> Vec<(&'static str, &'static str, f64)> + Send + Sync + 'static,
+{
+    let Ok(bind) = env::var("QAUTH_METRICS_BIND") else {
+        return Ok(());
+    };
+    let addr: std::net::SocketAddr = bind.parse().map_err(|_| invalid())?;
+    if !addr.ip().is_loopback() {
+        return Err(QAuthError::InvalidInput(
+            "QAUTH_METRICS_BIND must be loopback".into(),
+        ));
+    }
+    let gauges = std::sync::Arc::new(gauges);
+    let app = axum::Router::new().route(
+        "/metrics",
+        axum::routing::get(move || {
+            let observer = observer.clone();
+            let gauges = gauges.clone();
+            async move {
+                let body = observer.render(&gauges());
+                let mut r = (
+                    StatusCode::OK,
+                    [("content-type", "text/plain; version=0.0.4")],
+                    body,
+                )
+                    .into_response();
+                apply_security_headers(&mut r);
+                r
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|_| QAuthError::InvalidInput("metrics listener unavailable".into()))?;
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn observer_labels_and_renders_without_unbounded_labels() {
+        let o = Observer::new("test", &["/a", "/b"]);
+        o.record(o.label("/a"), 200, 1500);
+        o.record(o.label("/a"), 200, 500);
+        o.record(o.label("/secret?token=x"), 404, 10);
+        let text = o.render(&[("qauth_test_gauge", "A gauge.", 3.0)]);
+        assert!(text.contains(r#"route="/a",status="200"} 2"#));
+        assert!(text.contains(r#"route="other",status="404"} 1"#));
+        assert!(!text.contains("secret"));
+        assert!(
+            text.contains(r#"qauth_http_request_seconds_sum{service="test",route="/a"} 0.002000"#)
+        );
+        assert!(text.contains(r#"qauth_test_gauge{service="test"} 3"#));
+    }
 
     #[test]
     fn rate_limiter_allows_burst_then_refills() {

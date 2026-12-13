@@ -878,6 +878,30 @@ async fn main() {
         std::process::exit(1);
     }
     let owned = state.clone();
+    let observer = qauth::http_support::Observer::new(
+        "qauth-oidc-adapter",
+        &[
+            "/healthz",
+            "/readyz",
+            "/v3/login",
+            "/v3/oidc/callback",
+            "/v3/consent",
+            "/v3/enrollment-requests",
+        ],
+    );
+    let gauge_state = state.clone();
+    if let Err(e) = qauth::http_support::serve_metrics(observer.clone(), move || {
+        vec![(
+            "qauth_db_pool_idle_adapter",
+            "Idle pooled adapter connections.",
+            gauge_state.pool.idle_len() as f64,
+        )]
+    })
+    .await
+    {
+        eprintln!("QAuth OIDC adapter metrics listener refused: {e}");
+        std::process::exit(1);
+    }
     let app = Router::new()
         .route("/healthz", get(health))
         .route("/readyz", get(ready))
@@ -888,6 +912,10 @@ async fn main() {
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(DefaultBodyLimit::max(32_768))
+        .layer(axum::middleware::from_fn_with_state(
+            observer.clone(),
+            qauth::http_support::observe,
+        ))
         .with_state(state);
     let listener = tokio::net::TcpListener::bind(addr)
         .await

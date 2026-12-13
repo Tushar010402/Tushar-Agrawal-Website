@@ -1,0 +1,10 @@
+[Unit]
+Description=QAuth bounded retention every 10 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60s
+
+[Install]
+WantedBy=timers.target

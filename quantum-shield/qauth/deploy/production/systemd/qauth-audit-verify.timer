@@ -1,0 +1,9 @@
+[Unit]
+Description=QAuth audit chain verification hourly
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=300s
+
+[Install]
+WantedBy=timers.target
