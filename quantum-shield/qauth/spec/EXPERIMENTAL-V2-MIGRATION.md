@@ -11,3 +11,7 @@ Process-local proof nonce retention was also hardened. A proof must pass request
 Regression tests have been added in token.rs and proof.rs for envelope metadata authentication, malformed and legacy encodings, oversized claims, nonce expiry and invalid proof handling. These are authored tests, not evidence of passing tests. Compile, formatting, CI and independent review must be verified before merge.
 
 No website, master branch, production key, package or deployed service should be changed by this increment.
+
+## Superseding experimental v3 increment
+
+The branch proposes an incompatible 0x03 envelope using pinned pqcrypto-mldsa 0.1.2 (PQClean ML-DSA-65), profile-specific transcript/key ID domains, strict signature sizes and explicit token-purpose validation. Versions 0x01 and 0x02 are not accepted. Generate new issuer keys; do not reuse legacy Dilithium keys. Rust provider dimension and negative tests are added. This is source-level migration only: no FIPS conformance test, independent review or successful compilation has been established. Client request proof remains classical until the hybrid proof gate is implemented. See https://docs.rs/pqcrypto-mldsa/latest/pqcrypto_mldsa/mldsa65/index.html and https://csrc.nist.gov/pubs/fips/204/final.

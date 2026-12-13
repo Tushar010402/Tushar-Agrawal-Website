@@ -30,8 +30,8 @@ quantum-shield = { version = "0.1", path = "../../rust" }
 # Ed25519 for classical signatures
 ed25519-dalek = { version = "2.1", features = ["rand_core", "zeroize"] }
 
-# Post-quantum signatures (ML-DSA-65 / Dilithium3)
-pqcrypto-dilithium = "0.5"
+# Post-quantum signatures (ML-DSA-65; provider conformance pending)
+pqcrypto-mldsa = "=0.1.2"
 pqcrypto-traits = "0.3"
 
 # Symmetric encryption (XChaCha20-Poly1305)

@@ -99,7 +99,7 @@ pub use token::{
 };
 
 /// QAuth protocol version
-pub const PROTOCOL_VERSION: &str = "2.0.0-experimental";
+pub const PROTOCOL_VERSION: &str = "3.0.0-experimental";
 
 /// Crate version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

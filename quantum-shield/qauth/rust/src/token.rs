@@ -13,12 +13,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Experimental hardened envelope version; legacy v1 is intentionally rejected.
-pub const QTOKEN_VERSION: u8 = 0x02;
+pub const QTOKEN_VERSION: u8 = 0x03;
 
-// Domain separators for the experimental v2 transcript. This is not the
-// final standardized hybrid profile (the crypto-provider migration is pending).
-const TOKEN_SIGNATURE_DOMAIN: &[u8] = b"QAuth/QToken/v2/signature\0";
-const TOKEN_AAD_DOMAIN: &[u8] = b"QAuth/QToken/v2/aad\0";
+// Domain separators for the experimental v3 transcript. This is not the
+// final standardized hybrid profile (provider conformance and review are pending).
+const TOKEN_SIGNATURE_DOMAIN: &[u8] = b"QAuth/QToken/v3/signature\0";
+const TOKEN_AAD_DOMAIN: &[u8] = b"QAuth/QToken/v3/aad\0";
 const MAX_ENCRYPTED_PAYLOAD_SIZE: usize = u16::MAX as usize;
 const AEAD_OVERHEAD: usize = crate::crypto::XCHACHA20_NONCE_SIZE
     + crate::crypto::XCHACHA20_TAG_SIZE;
@@ -61,7 +61,7 @@ impl TokenType {
 /// QToken header (42 bytes fixed)
 #[derive(Debug, Clone)]
 pub struct QTokenHeader {
-    /// Protocol version (experimental hardened v2)
+    /// Protocol version (experimental hardened v3)
     pub version: u8,
     /// Token type
     pub token_type: TokenType,
@@ -663,6 +663,22 @@ impl QTokenValidator {
 
     /// Validate a token
     pub fn validate(&self, token: &QToken) -> Result<ValidatedToken> {
+        self.validate_for_type(token, TokenType::Access)
+    }
+
+    /// Validate an explicitly selected token purpose; resource APIs must use Access.
+    /// This validates token claims, not a complete authenticated request.
+    pub fn validate_for_type(
+        &self,
+        token: &QToken,
+        expected_type: TokenType,
+    ) -> Result<ValidatedToken> {
+        if token.header.token_type != expected_type {
+            return Err(ErrorCode::InvalidType.into());
+        }
+        if !(0..=300).contains(&self.clock_skew_seconds) {
+            return Err(QAuthError::InvalidInput("Invalid token clock skew".into()));
+        }
         // 1. Verify signatures
         token.verify_signatures(&self.verifying_keys)?;
 
@@ -671,22 +687,31 @@ impl QTokenValidator {
 
         // 3. Check expiration (with clock skew)
         let now = Utc::now().timestamp();
-        if now > payload.exp + self.clock_skew_seconds {
+        if now > payload.exp.saturating_add(self.clock_skew_seconds) {
             return Err(ErrorCode::TokenExpired.into());
         }
 
         // 4. Check not-before (with clock skew)
-        if now < payload.nbf - self.clock_skew_seconds {
+        if now < payload.nbf.saturating_sub(self.clock_skew_seconds)
+            || now < payload.iat.saturating_sub(self.clock_skew_seconds)
+        {
             return Err(ErrorCode::TokenNotYetValid.into());
         }
 
+        if payload.exp <= payload.iat || payload.exp <= payload.nbf
+            || payload.sub.is_empty() || payload.pol.is_empty()
+            || token.binding.client_key == [0u8; 32]
+        {
+            return Err(QAuthError::InvalidInput("Invalid required token claims or binding".into()));
+        }
+
         // 5. Verify issuer
-        if payload.iss != self.expected_issuer {
+        if self.expected_issuer.is_empty() || payload.iss != self.expected_issuer {
             return Err(ErrorCode::InvalidIssuer.into());
         }
 
         // 6. Verify audience
-        if !payload.aud.contains(&self.expected_audience) {
+        if self.expected_audience.is_empty() || !payload.aud.contains(&self.expected_audience) {
             return Err(ErrorCode::InvalidAudience.into());
         }
 
@@ -877,6 +902,33 @@ mod tests {
 
         let validated = validator.validate(&token).unwrap();
         assert_eq!(validated.payload.sub, b"user-123");
+    }
+
+    #[test]
+    fn test_access_validator_rejects_other_token_types() {
+        let (signing_keys, encryption_key) = setup_keys();
+        let verifying_keys = IssuerVerifyingKeys::from_bytes(
+            &signing_keys.ed25519.public_key_bytes(),
+            &signing_keys.mldsa.public_key_bytes(),
+        ).unwrap();
+        let validator = QTokenValidator::new(
+            verifying_keys,
+            EncryptionKey::from_bytes(encryption_key.to_bytes()),
+            "https://auth.example.com".into(),
+            "https://api.example.com".into(),
+        );
+        for token_type in [TokenType::Refresh, TokenType::Identity, TokenType::Device] {
+            let token = QTokenBuilder::access_token()
+                .token_type(token_type)
+                .subject(b"user-123".to_vec())
+                .issuer("https://auth.example.com")
+                .audience("https://api.example.com")
+                .policy_ref("urn:qauth:policy:default")
+                .client_key(b"client-key")
+                .build(&signing_keys, &encryption_key).unwrap();
+            assert!(validator.validate(&token).is_err());
+            assert!(validator.validate_for_type(&token, token_type).is_ok());
+        }
     }
 
     #[test]
