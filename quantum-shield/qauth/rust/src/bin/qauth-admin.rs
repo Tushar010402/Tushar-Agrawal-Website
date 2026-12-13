@@ -6,6 +6,9 @@
 //! |----------------------|-----------------------------------------------------------------|
 //! | `create-scope`       | none                                                            |
 //! | `create-subject`     | `subject` (UTF-8 identifier mapped by the identity adapter)     |
+//! | `create-oidc-subject`| `oidc_issuer`, `oidc_subject` (registers `oidc:<sha256>`)       |
+//! | `withdraw-consent`   | `subject` or `oidc_issuer`+`oidc_subject`, `application_id`,    |
+//! |                      | `audience`, `policy_ref` (also revokes those grants)            |
 //! | `create-application` | `application_id`                                                |
 //! | `add-redirect`       | `application_id`, `redirect_uri`, `audience`, `policy_ref`      |
 //! | `enroll-key`         | `application_id`, `client` {`ed25519`,`mldsa65`}, `proof`       |
@@ -45,6 +48,8 @@ struct Input {
     issuer: String,
     kind: Option<String>,
     subject: Option<String>,
+    oidc_issuer: Option<String>,
+    oidc_subject: Option<String>,
     key_id: Option<String>,
     application_id: Option<String>,
     redirect_uri: Option<String>,
@@ -88,6 +93,28 @@ fn run(command: &str, input: Input) -> Result<serde_json::Value, String> {
         "create-subject" => admin
             .create_subject(need(&input.subject, "subject")?.as_bytes())
             .map_err(describe)?,
+        "create-oidc-subject" => {
+            let subject = qauth::admin::oidc_subject(
+                &need(&input.oidc_issuer, "oidc_issuer")?,
+                &need(&input.oidc_subject, "oidc_subject")?,
+            );
+            admin.create_subject(subject.as_bytes()).map_err(describe)?;
+            return Ok(json!({"ok": true, "subject": subject}));
+        },
+        "withdraw-consent" => {
+            let subject = match (&input.oidc_issuer, &input.oidc_subject) {
+                (Some(i), Some(s)) => qauth::admin::oidc_subject(i, s),
+                _ => need(&input.subject, "subject")?,
+            };
+            admin
+                .withdraw_consent(
+                    subject.as_bytes(),
+                    &need(&input.application_id, "application_id")?,
+                    &need(&input.audience, "audience")?,
+                    &need(&input.policy_ref, "policy_ref")?,
+                )
+                .map_err(describe)?;
+        },
         "create-application" => admin
             .create_application(&need(&input.application_id, "application_id")?)
             .map_err(describe)?,

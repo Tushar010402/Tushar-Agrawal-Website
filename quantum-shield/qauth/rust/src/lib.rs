@@ -81,6 +81,11 @@ pub mod admin;
 pub mod authorization;
 pub mod crypto;
 pub mod error;
+#[cfg(feature = "http-service")]
+pub mod http_support;
+pub mod keyfile;
+#[cfg(feature = "oidc-adapter")]
+pub mod oidc;
 pub mod policy;
 #[cfg(feature = "postgres-state")]
 pub mod postgres_state;

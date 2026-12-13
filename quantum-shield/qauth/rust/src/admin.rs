@@ -14,6 +14,20 @@ use crate::authorization::verify_enrollment_proof;
 use crate::crypto::IssuerVerifyingKeys;
 use crate::error::{QAuthError, Result};
 
+/// QAuth subject for an OIDC identity: `oidc:` + lowercase hex SHA-256 over
+/// the domain-separated, length-prefixed (issuer, sub) pair. Stable per
+/// provider, distinct across providers, and no raw IdP identifier in tokens.
+pub fn oidc_subject(oidc_issuer: &str, oidc_sub: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"QAuth/oidc-subject/v1\0");
+    for part in [oidc_issuer, oidc_sub] {
+        h.update((part.len() as u32).to_be_bytes());
+        h.update(part.as_bytes());
+    }
+    format!("oidc:{}", hex::encode(h.finalize()))
+}
+
 /// One-way withdrawal targets. Withdrawing an application, redirect
 /// registration or client key also revokes its grants (migration 0003).
 pub enum Withdrawal<'a> {
@@ -73,22 +87,7 @@ impl Withdrawal<'_> {
 /// emitted by the native client (`public_keys`). Non-canonical encodings and
 /// wrong lengths are rejected.
 pub fn parse_client_public_keys(ed25519: &str, mldsa65: &str) -> Result<IssuerVerifyingKeys> {
-    use crate::crypto::MLDSA_PUBLIC_KEY_SIZE;
-    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-    let decode = |s: &str, n: usize| -> Result<Vec<u8>> {
-        let bytes = URL_SAFE_NO_PAD
-            .decode(s)
-            .map_err(|_| QAuthError::InvalidProof)?;
-        if bytes.len() != n || URL_SAFE_NO_PAD.encode(&bytes) != s {
-            return Err(QAuthError::InvalidProof);
-        }
-        Ok(bytes)
-    };
-    let ed: [u8; 32] = decode(ed25519, 32)?
-        .try_into()
-        .map_err(|_| QAuthError::InvalidProof)?;
-    let pq = decode(mldsa65, MLDSA_PUBLIC_KEY_SIZE)?;
-    IssuerVerifyingKeys::from_bytes(&ed, &pq)
+    crate::keyfile::parse_public_keys(ed25519, mldsa65)
 }
 
 /// Operator session bound to one tenant/issuer scope.
@@ -183,6 +182,21 @@ impl<'a> AdminService<'a> {
             ],
         )?;
         Ok(key_id)
+    }
+
+    /// Withdraw a remembered OIDC-adapter consent and revoke the subject's
+    /// grants issued through that application/audience/policy.
+    pub fn withdraw_consent(
+        &mut self,
+        subject: &[u8],
+        application_id: &str,
+        audience: &str,
+        policy_ref: &str,
+    ) -> Result<()> {
+        self.call(
+            "admin_withdraw_consent",
+            &[&subject, &application_id, &audience, &policy_ref],
+        )
     }
 
     /// Withdraw (one-way) a registration, key, subject, scope or grant.

@@ -1,5 +1,9 @@
 //! Explicitly disposable local test fixture key/identity tool. Never deploy
 //! or expose as an HTTP endpoint. Does not authenticate a real human.
+#[cfg(feature = "oidc-adapter")]
+#[path = "dev_tools/mock_oidc.rs"]
+mod mock_oidc;
+
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use qauth::authorization::{sign_identity_assertion, IdentityAssertion};
 use qauth::crypto::{EncryptionKey, IssuerSigningKeys};
@@ -120,6 +124,8 @@ fn main() {
     let result = match args[1].as_str() {
         "init" => init(Path::new(&args[2])),
         "assertion" => assertion(Path::new(&args[2])),
+        #[cfg(feature = "oidc-adapter")]
+        "oidc-provider" => mock_oidc::run(&args[2]),
         _ => Err("invalid command".into()),
     };
     if result.is_err() {

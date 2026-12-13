@@ -14,10 +14,17 @@ report="$(mktemp -d "${TMPDIR:-/tmp}/qauth-report.XXXXXXXX")"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/qauth-fixture.XXXXXXXX")"
 container="qauth-mac-$(python3 -c 'import secrets; print(secrets.token_hex(8))')"
 server_pid=""
+idp_pid=""
+adapter_pid=""
 created_container=0
+kc_container=""
+kc_adapter_pid=""
 cleanup() {
-  if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
+  for pid in "$server_pid" "$idp_pid" "$adapter_pid" "$kc_adapter_pid"; do
+    if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
+  done
   if [[ "$created_container" == "1" ]]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
+  if [[ -n "$kc_container" ]]; then docker rm -f "$kc_container" >/dev/null 2>&1 || true; fi
   # fixture is a unique directory created above; never a caller-provided path.
   rm -rf -- "$fixture"
   echo "Private verification logs: $report"
@@ -30,8 +37,8 @@ rustc --version | tee "$report/toolchain.txt"
 cargo --version | tee -a "$report/toolchain.txt"
 # Never suppress a failed build/test. Do not mutate the checkout during validation.
 cargo test --lib --features http-service 2>&1 | tee "$report/core.txt"
-cargo build --features http-service --bin qauth-http --bin qauth-client-v3 --bin qauth-dev-tools \
-  --bin qauth-admin --bin qauth-retention 2>&1 | tee "$report/build.txt"
+cargo build --features oidc-adapter --bin qauth-http --bin qauth-client-v3 --bin qauth-dev-tools \
+  --bin qauth-admin --bin qauth-retention --bin qauth-oidc-adapter 2>&1 | tee "$report/build.txt"
 
 db_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 docker run --rm -d --name "$container" -p 127.0.0.1::5432 \
@@ -56,6 +63,10 @@ docker exec "$container" createdb -U postgres qauth_admin_test
 export QAUTH_ADMIN_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_admin_test sslmode=disable"
 cargo test --features postgres-state --test postgres_admin -- --ignored 2>&1 | tee "$report/admin.txt"
 unset QAUTH_ADMIN_TEST_DATABASE_URL
+docker exec "$container" createdb -U postgres qauth_adapter_test
+export QAUTH_ADAPTER_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_adapter_test sslmode=disable"
+cargo test --features postgres-state --test postgres_adapter -- --ignored 2>&1 | tee "$report/adapter.txt"
+unset QAUTH_ADAPTER_TEST_DATABASE_URL
 
 # Separate, fresh HTTP fixture database; no integration-test state reused.
 docker exec "$container" createdb -U postgres qauth_http_test
@@ -65,20 +76,24 @@ done
 issuer_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 resource_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 admin_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+adapter_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 # Credentials below are random, disposable, and never printed to report.
 docker exec -i "$container" psql -X -U postgres -d qauth_http_test -v ON_ERROR_STOP=1 >/dev/null <<SQL
 CREATE ROLE qauth_issuer_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_resource_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_retention_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_admin_runtime NOLOGIN NOSUPERUSER;
+CREATE ROLE qauth_adapter_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_fixture_issuer LOGIN NOSUPERUSER PASSWORD '$issuer_password';
 CREATE ROLE qauth_fixture_resource LOGIN NOSUPERUSER PASSWORD '$resource_password';
 CREATE ROLE qauth_fixture_admin LOGIN NOSUPERUSER PASSWORD '$admin_password';
+CREATE ROLE qauth_fixture_adapter LOGIN NOSUPERUSER PASSWORD '$adapter_password';
 GRANT qauth_issuer_runtime TO qauth_fixture_issuer;
 GRANT qauth_resource_runtime TO qauth_fixture_resource;
 GRANT qauth_admin_runtime TO qauth_fixture_admin;
+GRANT qauth_adapter_runtime TO qauth_fixture_adapter;
 REVOKE CONNECT ON DATABASE qauth_http_test FROM PUBLIC;
-GRANT CONNECT ON DATABASE qauth_http_test TO qauth_fixture_issuer,qauth_fixture_resource,qauth_fixture_admin;
+GRANT CONNECT ON DATABASE qauth_http_test TO qauth_fixture_issuer,qauth_fixture_resource,qauth_fixture_admin,qauth_fixture_adapter;
 SQL
 docker exec -i "$container" psql -X -U postgres -d qauth_http_test -v ON_ERROR_STOP=1 \
   < "$root/deploy/roles.sql" >> "$report/migrations.txt" 2>&1
@@ -129,6 +144,89 @@ python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-python.txt"
 ) 2>&1 | tee "$report/go-build.txt"
 QAUTH_FIXTURE_CLIENT="$fixture/go-sdk-driver" python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-go.txt"
 
+# OIDC adapter browser flow against the TEST-ONLY mock provider (before the
+# TypeScript run, which withdraws the fixture application at its end).
+free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'; }
+idp_port="$(free_port)"; adapter_port="$(free_port)"
+idp_issuer="http://127.0.0.1:$idp_port/realms/qauth-dev"
+printf '%s' '{"tenant":"mac-fixture","issuer":"https://qauth.example.test/","oidc_issuer":"'"$idp_issuer"'","oidc_subject":"dev-user-1"}' \
+  | "$QAUTH_FIXTURE_ADMIN" create-oidc-subject >/dev/null
+python3 -c 'import secrets,base64; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode())' > "$fixture/adapter.secret"
+python3 -c 'import secrets; print(secrets.token_hex(24))' > "$fixture/oidc-client.secret"
+QAUTH_DEV_TOOLS=1 QAUTH_DEV_OIDC_ISSUER="$idp_issuer" QAUTH_DEV_OIDC_CLIENT_ID=qauth-adapter \
+  QAUTH_DEV_OIDC_CLIENT_SECRET="$(cat "$fixture/oidc-client.secret")" \
+  QAUTH_DEV_OIDC_REDIRECT=https://login.example.test/v3/oidc/callback QAUTH_DEV_OIDC_SUBJECT=dev-user-1 \
+  "$QAUTH_FIXTURE_DEV_TOOLS" oidc-provider "127.0.0.1:$idp_port" > "$report/mock-idp.txt" 2>&1 &
+idp_pid=$!
+sleep 1
+QAUTH_BIND="127.0.0.1:$adapter_port" QAUTH_ADAPTER_PUBLIC_URL=https://login.example.test/ \
+  QAUTH_CODE_ENDPOINT="http://127.0.0.1:$QAUTH_FIXTURE_HTTP_PORT/v3/authorization-code" \
+  QAUTH_DEV_ALLOW_LOOPBACK_HTTP=1 QAUTH_ADAPTER_SIGNING_KEY_FILE="$QAUTH_FIXTURE_KEYS_DIR/adapter.private.json" \
+  QAUTH_ADAPTER_SECRET_FILE="$fixture/adapter.secret" \
+  QAUTH_ADAPTER_DATABASE_URL="host=127.0.0.1 port=$db_port user=qauth_fixture_adapter password=$adapter_password dbname=qauth_http_test" \
+  QAUTH_OIDC_ISSUER="$idp_issuer" QAUTH_OIDC_CLIENT_ID=qauth-adapter \
+  QAUTH_OIDC_CLIENT_SECRET_FILE="$fixture/oidc-client.secret" QAUTH_OIDC_ALGORITHMS=EdDSA \
+  "$root/rust/target/debug/qauth-oidc-adapter" > "$report/oidc-adapter.txt" 2>&1 &
+adapter_pid=$!
+python3 -c '
+import sys,time,urllib.request
+opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+for _ in range(50):
+    try:
+        with opener.open("http://127.0.0.1:"+sys.argv[1]+"/readyz",timeout=1) as r:
+            if r.status==200: break
+    except OSError: pass
+    time.sleep(.2)
+else: raise SystemExit("Disposable OIDC adapter did not become ready")
+' "$adapter_port"
+QAUTH_FIXTURE_ADAPTER_PORT="$adapter_port" QAUTH_FIXTURE_IDP_PORT="$idp_port" \
+  python3 "$root/deploy/oidc_smoke.py" 2>&1 | tee "$report/oidc.txt"
+
+# Optional: the same browser flow against a real, disposable Keycloak.
+if [[ "${QAUTH_RUN_KEYCLOAK_FIXTURE:-}" == "1" ]]; then
+  kc_port="$(free_port)"; kc_adapter_port="$(free_port)"
+  kc_container="qauth-kc-$(python3 -c 'import secrets; print(secrets.token_hex(8))')"
+  kc_client_secret="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+  kc_user_password="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+  mkdir -p "$fixture/realm"
+  QAUTH_KC_CLIENT_SECRET="$kc_client_secret" QAUTH_KC_USER_PASSWORD="$kc_user_password" \
+    QAUTH_KC_REDIRECT=https://login.example.test/v3/oidc/callback \
+    python3 "$root/deploy/keycloak/make_realm.py" "$fixture/realm/qauth-dev.json"
+  chmod 0755 "$fixture/realm"; chmod 0644 "$fixture/realm/qauth-dev.json"  # container user must read it
+  docker run --rm -d --name "$kc_container" -p "127.0.0.1:$kc_port:8080" \
+    -e KC_BOOTSTRAP_ADMIN_USERNAME="admin-$(python3 -c 'import secrets; print(secrets.token_hex(4))')" \
+    -e KC_BOOTSTRAP_ADMIN_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(24))')" \
+    -v "$fixture/realm:/opt/keycloak/data/import:ro" \
+    "${QAUTH_KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.0}" start-dev --import-realm --http-port=8080 \
+    --hostname="http://127.0.0.1:$kc_port" >/dev/null
+  kc_issuer="http://127.0.0.1:$kc_port/realms/qauth-dev"
+  python3 -c '
+import sys,time,urllib.request
+opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+for _ in range(180):
+    try:
+        with opener.open(sys.argv[1]+"/.well-known/openid-configuration",timeout=2) as r:
+            if r.status==200: break
+    except OSError: pass
+    time.sleep(1)
+else: raise SystemExit("Disposable Keycloak did not start")
+' "$kc_issuer"
+  printf '%s' "$kc_client_secret" > "$fixture/kc-client.secret"
+  QAUTH_BIND="127.0.0.1:$kc_adapter_port" QAUTH_ADAPTER_PUBLIC_URL=https://login.example.test/ \
+    QAUTH_CODE_ENDPOINT="http://127.0.0.1:$QAUTH_FIXTURE_HTTP_PORT/v3/authorization-code" \
+    QAUTH_DEV_ALLOW_LOOPBACK_HTTP=1 QAUTH_ADAPTER_SIGNING_KEY_FILE="$QAUTH_FIXTURE_KEYS_DIR/adapter.private.json" \
+    QAUTH_ADAPTER_SECRET_FILE="$fixture/adapter.secret" QAUTH_SUBJECT_PROVISIONING=jit \
+    QAUTH_ADAPTER_DATABASE_URL="host=127.0.0.1 port=$db_port user=qauth_fixture_adapter password=$adapter_password dbname=qauth_http_test" \
+    QAUTH_OIDC_ISSUER="$kc_issuer" QAUTH_OIDC_CLIENT_ID=qauth-adapter \
+    QAUTH_OIDC_CLIENT_SECRET_FILE="$fixture/kc-client.secret" QAUTH_OIDC_ALGORITHMS=RS256 \
+    "$root/rust/target/debug/qauth-oidc-adapter" > "$report/keycloak-adapter.txt" 2>&1 &
+  kc_adapter_pid=$!
+  sleep 2
+  QAUTH_FIXTURE_PROVIDER=keycloak QAUTH_FIXTURE_ADAPTER_PORT="$kc_adapter_port" QAUTH_FIXTURE_IDP_PORT="$kc_port" \
+    QAUTH_FIXTURE_KEYCLOAK_USER=qauth-fixture-user QAUTH_FIXTURE_KEYCLOAK_PASSWORD="$kc_user_password" \
+    python3 "$root/deploy/oidc_smoke.py" 2>&1 | tee "$report/oidc-keycloak.txt"
+fi
+
 (
   cd "$root/sdks/typescript"
   npm ci --ignore-scripts --no-audit --no-fund
@@ -137,4 +235,4 @@ QAUTH_FIXTURE_CLIENT="$fixture/go-sdk-driver" python3 "$root/deploy/mac_smoke.py
 ) 2>&1 | tee "$report/typescript-build.txt"
 QAUTH_FIXTURE_CLIENT="$root/sdks/typescript/test-support/v3-fixture-driver.cjs" QAUTH_FIXTURE_WITHDRAW_APP=1 \
   python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-typescript.txt"
-echo "PASS: native core, PostgreSQL and all three SDK HTTP fixture gates. Independent audit, external identity-provider and production tests are still required."
+echo "PASS: native core, PostgreSQL, all three SDK HTTP fixture gates and the OIDC adapter flow (mock provider). Keycloak integration (deploy/keycloak), independent audit and production tests are still required."

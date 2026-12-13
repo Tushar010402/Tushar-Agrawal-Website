@@ -203,7 +203,8 @@ fn bounded_retention_integration() {
         .batch_execute(&format!(
             "CREATE ROLE {RETENTION_ROLE} NOLOGIN;
              GRANT USAGE ON SCHEMA qauth_security TO {RETENTION_ROLE};
-             GRANT EXECUTE ON FUNCTION qauth_security.purge_expired_state(integer,integer)
+             GRANT EXECUTE ON FUNCTION qauth_security.purge_expired_state(integer,integer),
+                 qauth_security.purge_expired_adapter_state(integer,integer)
                  TO {RETENTION_ROLE};
              CREATE ROLE {RESOURCE_ROLE} NOLOGIN;
              GRANT USAGE ON SCHEMA qauth_security TO {RESOURCE_ROLE};

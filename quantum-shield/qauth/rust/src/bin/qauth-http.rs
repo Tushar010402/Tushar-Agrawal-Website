@@ -4,27 +4,27 @@ use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, Uri},
-    response::{IntoResponse, Response},
+    response::Response,
     routing::{get, post},
-    Json, Router,
+    Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use qauth::authorization::{AuthorizationService, CodeExchange, IssuedAccessToken, SessionRequest};
-use qauth::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys, MLDSA_PUBLIC_KEY_SIZE};
+use qauth::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys};
 use qauth::error::{QAuthError, Result};
+use qauth::http_support::{
+    bounded, method_not_allowed, not_found, response, shutdown_signal, RateLimiter,
+};
+use qauth::keyfile::{
+    decode_exact, load_public_keys, load_signing_keys, parse_public_keys, read_private,
+};
 use qauth::policy::{EvaluationContext, PolicyEngine};
 use qauth::postgres_state::{ConnectionPool, PostgresSecurityState};
 use qauth::request::{RequestInput, RequestValidator, TrustedBindings};
 use qauth::token::QTokenValidator;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{
-    env, fs,
-    net::SocketAddr,
-    path::Path,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{env, fs, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 use url::Url;
 use zeroize::Zeroizing;
@@ -40,73 +40,8 @@ fn invalid() -> QAuthError {
     QAuthError::InvalidProof
 }
 
-fn decode_exact(s: &str, n: usize) -> Result<Zeroizing<Vec<u8>>> {
-    if s.len() != (n * 4).div_ceil(3) {
-        return Err(invalid());
-    }
-    let bytes = Zeroizing::new(URL_SAFE_NO_PAD.decode(s).map_err(|_| invalid())?);
-    if bytes.len() != n || URL_SAFE_NO_PAD.encode(&*bytes) != s {
-        return Err(invalid());
-    }
-    Ok(bytes)
-}
-
 fn public_keys(keys: &PublicKeys) -> Result<IssuerVerifyingKeys> {
-    let ed = decode_exact(&keys.ed25519, 32)?;
-    let pq = decode_exact(&keys.mldsa65, MLDSA_PUBLIC_KEY_SIZE)?;
-    IssuerVerifyingKeys::from_bytes(ed.as_slice().try_into().map_err(|_| invalid())?, &pq)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SigningFile {
-    ed25519: String,
-    mldsa65: String,
-    ed25519_secret: String,
-    mldsa65_secret: String,
-}
-
-impl Drop for SigningFile {
-    fn drop(&mut self) {
-        use zeroize::Zeroize;
-        self.ed25519_secret.zeroize();
-        self.mldsa65_secret.zeroize();
-    }
-}
-
-fn read_private(path: &str, max: u64) -> Result<Zeroizing<Vec<u8>>> {
-    let mut file = fs::File::open(Path::new(path)).map_err(|_| invalid())?;
-    let meta = file.metadata().map_err(|_| invalid())?;
-    if !meta.is_file() || meta.len() > max {
-        return Err(invalid());
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if meta.permissions().mode() & 0o077 != 0 {
-            return Err(invalid());
-        }
-    }
-    use std::io::Read;
-    let mut out = Zeroizing::new(Vec::new());
-    (&mut file)
-        .take(max + 1)
-        .read_to_end(&mut out)
-        .map_err(|_| invalid())?;
-    if out.len() as u64 > max {
-        return Err(invalid());
-    }
-    Ok(out)
-}
-
-fn load_signing(path: &str) -> Result<IssuerSigningKeys> {
-    let file = read_private(path, 32_768)?;
-    let keys: SigningFile = serde_json::from_slice(&file).map_err(|_| invalid())?;
-    let ed = decode_exact(&keys.ed25519, 32)?;
-    let pq = decode_exact(&keys.mldsa65, MLDSA_PUBLIC_KEY_SIZE)?;
-    let ed_secret = decode_exact(&keys.ed25519_secret, 32)?;
-    let pq_secret = decode_exact(&keys.mldsa65_secret, qauth::crypto::MLDSA_SECRET_KEY_SIZE)?;
-    IssuerSigningKeys::from_bytes(&ed, &ed_secret, &pq, &pq_secret)
+    parse_public_keys(&keys.ed25519, &keys.mldsa65)
 }
 
 fn setting(name: &str) -> Result<String> {
@@ -146,59 +81,6 @@ struct Service {
     deadline: Duration,
 }
 
-/// Global token bucket for the v3 endpoints: protects the database from
-/// floods. Per-client limits need the client address, which only the trusted
-/// TLS proxy knows; enforce those there.
-struct RateLimiter {
-    per_second: f64,
-    burst: f64,
-    state: std::sync::Mutex<(f64, Instant)>,
-}
-
-impl RateLimiter {
-    fn new(per_second: u32, burst: u32) -> Self {
-        Self {
-            per_second: f64::from(per_second),
-            burst: f64::from(burst),
-            state: std::sync::Mutex::new((f64::from(burst), Instant::now())),
-        }
-    }
-
-    fn try_acquire(&self) -> bool {
-        self.try_acquire_at(Instant::now())
-    }
-
-    fn try_acquire_at(&self, now: Instant) -> bool {
-        let Ok(mut state) = self.state.lock() else {
-            return false;
-        };
-        let (tokens, last) = *state;
-        // Never move time backwards: a racing earlier instant must not mint tokens later.
-        let now = now.max(last);
-        let refill = now.saturating_duration_since(last).as_secs_f64() * self.per_second;
-        let available = (tokens + refill).min(self.burst);
-        if available >= 1.0 {
-            *state = (available - 1.0, now);
-            true
-        } else {
-            *state = (available, now);
-            false
-        }
-    }
-}
-
-fn bounded(name: &str, default: u64, min: u64, max: u64) -> Result<u64> {
-    let value = match env::var(name) {
-        Ok(v) => v.parse::<u64>().map_err(|_| invalid())?,
-        Err(env::VarError::NotPresent) => default,
-        Err(_) => return Err(invalid()),
-    };
-    if value < min || value > max {
-        return Err(invalid());
-    }
-    Ok(value)
-}
-
 /// Return a connection to its pool unless the operation failed at the
 /// database layer (then the connection state is unknown and it is dropped).
 fn reusable<T>(result: &Result<T>) -> bool {
@@ -229,7 +111,7 @@ impl Service {
         {
             return Err(invalid());
         }
-        let issuer_keys = load_signing(&setting("QAUTH_SIGNING_KEY_FILE")?)?;
+        let issuer_keys = load_signing_keys(&setting("QAUTH_SIGNING_KEY_FILE")?)?;
         let enc = read_private(&setting("QAUTH_ENCRYPTION_KEY_FILE")?, 128)?;
         let raw = std::str::from_utf8(&enc).map_err(|_| invalid())?.trim();
         let encryption_bytes = decode_exact(raw, 32)?;
@@ -239,13 +121,7 @@ impl Service {
                 .try_into()
                 .map_err(|_| invalid())?,
         );
-        let adapter_file =
-            fs::read(&setting("QAUTH_ADAPTER_PUBLIC_KEY_FILE")?).map_err(|_| invalid())?;
-        if adapter_file.len() > 8192 {
-            return Err(invalid());
-        }
-        let adapter_keys =
-            public_keys(&serde_json::from_slice(&adapter_file).map_err(|_| invalid())?)?;
+        let adapter_keys = load_public_keys(&setting("QAUTH_ADAPTER_PUBLIC_KEY_FILE")?)?;
         if adapter_keys.key_id() == issuer_keys.key_id() {
             return Err(invalid());
         }
@@ -320,27 +196,6 @@ impl Service {
         }
         result
     }
-}
-
-fn response(status: StatusCode, value: Value) -> Response {
-    let mut r = (status, Json(value)).into_response();
-    r.headers_mut()
-        .insert("cache-control", HeaderValue::from_static("no-store"));
-    r.headers_mut()
-        .insert("pragma", HeaderValue::from_static("no-cache"));
-    r.headers_mut().insert(
-        "x-content-type-options",
-        HeaderValue::from_static("nosniff"),
-    );
-    r.headers_mut()
-        .insert("referrer-policy", HeaderValue::from_static("no-referrer"));
-    r.headers_mut()
-        .insert("x-frame-options", HeaderValue::from_static("DENY"));
-    r.headers_mut().insert(
-        "content-security-policy",
-        HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
-    );
-    r
 }
 
 fn error(e: QAuthError) -> Response {
@@ -642,38 +497,6 @@ async fn ready(State(state): State<Arc<Service>>) -> Response {
     .await
 }
 
-async fn not_found() -> Response {
-    response(StatusCode::NOT_FOUND, json!({"error":"not_found"}))
-}
-
-async fn method_not_allowed() -> Response {
-    response(
-        StatusCode::METHOD_NOT_ALLOWED,
-        json!({"error":"method_not_allowed"}),
-    )
-}
-
-async fn shutdown_signal() {
-    let interrupt = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
-    #[cfg(unix)]
-    let terminate = async {
-        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(mut s) => {
-                s.recv().await;
-            },
-            Err(_) => std::future::pending::<()>().await,
-        }
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-    tokio::select! {
-        _ = interrupt => {},
-        _ = terminate => {},
-    }
-}
-
 #[tokio::main]
 async fn main() {
     let state = match Service::load() {
@@ -729,35 +552,6 @@ async fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn rate_limiter_allows_burst_then_refills() {
-        let limiter = RateLimiter::new(10, 3);
-        let t0 = Instant::now();
-        assert!(limiter.try_acquire_at(t0));
-        assert!(limiter.try_acquire_at(t0));
-        assert!(limiter.try_acquire_at(t0));
-        assert!(!limiter.try_acquire_at(t0));
-        // 10 tokens/s: one token after 100 ms, never more than the burst.
-        assert!(limiter.try_acquire_at(t0 + Duration::from_millis(110)));
-        assert!(!limiter.try_acquire_at(t0 + Duration::from_millis(120)));
-        let later = t0 + Duration::from_secs(60);
-        for _ in 0..3 {
-            assert!(limiter.try_acquire_at(later));
-        }
-        assert!(!limiter.try_acquire_at(later));
-    }
-
-    #[test]
-    fn rate_limiter_tolerates_clock_reordering() {
-        let limiter = RateLimiter::new(1, 1);
-        let t0 = Instant::now() + Duration::from_secs(5);
-        assert!(limiter.try_acquire_at(t0));
-        // An earlier instant (threads racing) must not mint tokens.
-        assert!(!limiter.try_acquire_at(t0 - Duration::from_secs(1)));
-        assert!(!limiter.try_acquire_at(t0));
-        assert!(limiter.try_acquire_at(t0 + Duration::from_millis(1001)));
-    }
 
     #[test]
     fn only_database_failures_discard_connections() {

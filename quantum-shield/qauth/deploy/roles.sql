@@ -1,7 +1,7 @@
--- Apply with schema owner AFTER migrations 0001-0007.
+-- Apply with schema owner AFTER migrations 0001-0008.
 -- The database administrator must create qauth_issuer_runtime,
--- qauth_resource_runtime, qauth_retention_runtime and qauth_admin_runtime as
--- distinct NOLOGIN, NOSUPERUSER group roles.
+-- qauth_resource_runtime, qauth_retention_runtime, qauth_admin_runtime and
+-- qauth_adapter_runtime as distinct NOLOGIN, NOSUPERUSER group roles.
 -- Use separate LOGIN roles with only the corresponding group membership.
 -- Do not use the migration owner or a superuser for runtime connections.
 BEGIN;
@@ -42,6 +42,20 @@ GRANT EXECUTE ON FUNCTION
     qauth_security.admin_create_application(text,text,text),
     qauth_security.admin_add_redirect(text,text,text,text,text,text),
     qauth_security.admin_enroll_client_key(text,text,text,bytea,bytea,bigint),
-    qauth_security.admin_withdraw(text,text,text,jsonb)
+    qauth_security.admin_withdraw(text,text,text,jsonb),
+    qauth_security.admin_withdraw_consent(text,text,bytea,text,text,text)
     TO qauth_admin_runtime;
+GRANT EXECUTE ON FUNCTION qauth_security.purge_expired_adapter_state(integer,integer)
+    TO qauth_retention_runtime;
+-- OIDC identity adapter (migration 0008): transaction, consent and
+-- enrollment-ticket functions only. No table privileges.
+GRANT USAGE ON SCHEMA qauth_security TO qauth_adapter_runtime;
+GRANT EXECUTE ON FUNCTION
+    qauth_security.adapter_create_enrollment_ticket(text,text,bytea,text,bytea,bytea,bigint),
+    qauth_security.adapter_begin(text,text,bytea,text,text,text,text,bytea,text,text,bytea),
+    qauth_security.adapter_login_complete(text,text,bytea,bytea,bigint,boolean),
+    qauth_security.adapter_consent(text,text,bytea,boolean),
+    qauth_security.adapter_pending_consent(text,text,bytea),
+    qauth_security.adapter_fail(text,text,bytea)
+    TO qauth_adapter_runtime;
 COMMIT;

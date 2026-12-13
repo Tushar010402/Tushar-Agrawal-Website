@@ -15,7 +15,7 @@ pub const SCHEMA_V1: &str = include_str!("../migrations/0001_security_state.sql"
 
 /// Every schema migration, in the order it must be applied. Apply each one
 /// exactly once, as the schema owner, in a separate privileged operation.
-pub const MIGRATIONS: [(&str, &str); 7] = [
+pub const MIGRATIONS: [(&str, &str); 8] = [
     ("0001_security_state", SCHEMA_V1),
     (
         "0002_authorization_codes",
@@ -40,6 +40,10 @@ pub const MIGRATIONS: [(&str, &str); 7] = [
     (
         "0007_admin_audit",
         include_str!("../migrations/0007_admin_audit.sql"),
+    ),
+    (
+        "0008_oidc_adapter",
+        include_str!("../migrations/0008_oidc_adapter.sql"),
     ),
 ];
 
@@ -110,6 +114,10 @@ pub struct RetentionReport {
     pub grant_sessions: u64,
     /// Grants past absolute expiry.
     pub grants: u64,
+    /// Expired OIDC adapter browser transactions.
+    pub browser_transactions: u64,
+    /// Expired, unconsumed or consumed key-enrollment tickets.
+    pub pending_enrollments: u64,
     /// Bounded passes executed.
     pub passes: u32,
 }
@@ -125,6 +133,8 @@ impl RetentionReport {
             "refresh_secrets" => &mut self.refresh_secrets,
             "grant_sessions" => &mut self.grant_sessions,
             "grants" => &mut self.grants,
+            "browser_transactions" => &mut self.browser_transactions,
+            "pending_enrollments" => &mut self.pending_enrollments,
             _ => return Err(retention_error()),
         };
         *slot = slot.checked_add(n).ok_or_else(retention_error)?;
@@ -157,7 +167,9 @@ pub fn purge_expired_state(
     for _ in 0..max_passes {
         let rows = client
             .query(
-                "SELECT state, deleted FROM qauth_security.purge_expired_state($1, $2)",
+                "SELECT state, deleted FROM qauth_security.purge_expired_state($1, $2)
+                 UNION ALL
+                 SELECT state, deleted FROM qauth_security.purge_expired_adapter_state($1, $2)",
                 &[&margin_seconds, &batch_limit],
             )
             .map_err(|_| retention_error())?;

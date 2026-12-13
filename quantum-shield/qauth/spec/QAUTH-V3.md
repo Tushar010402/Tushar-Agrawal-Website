@@ -143,7 +143,7 @@ The gate also requires an authoritative state check (§9).
 
 ## 8. Client key enrollment
 
-A key is enrolled only after an enrollment proof (§5) for the exact tenant, issuer and application. The proof is verified by the operator tool, and its nonce is consumed in the enrollment transaction. A key ID that was ever enrolled cannot be enrolled again. See `EXPERIMENTAL-CONTROL-PLANE.md`.
+A key is enrolled only after an enrollment proof (§5) for the exact tenant, issuer and application, either by an operator (`qauth-admin enroll-key`) or through the OIDC adapter's ticket flow after the user authenticates and explicitly approves (`EXPERIMENTAL-OIDC-ADAPTER.md`). The proof is verified by the operator tool, and its nonce is consumed in the enrollment transaction. A key ID that was ever enrolled cannot be enrolled again. See `EXPERIMENTAL-CONTROL-PLANE.md`.
 
 ## 9. Authoritative state
 
