@@ -169,7 +169,7 @@ PY
 # Use exactly the same HTTP fixture with all three SDK transports.
 export QAUTH_NATIVE_ENGINE="$QAUTH_FIXTURE_CLIENT"
 export QAUTH_FIXTURE_WITHDRAW_APP=0
-QAUTH_FIXTURE_ROTATE=1 python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-python.txt"
+QAUTH_FIXTURE_ROTATE=1 QAUTH_FIXTURE_PERSISTENT=1 python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-python.txt"
 
 (
   cd "$root/sdks/go"

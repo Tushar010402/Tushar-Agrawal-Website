@@ -79,6 +79,7 @@
 pub mod admin;
 #[cfg(feature = "postgres-state")]
 pub mod authorization;
+pub mod client_identity;
 pub mod crypto;
 pub mod error;
 #[cfg(feature = "http-service")]

@@ -88,10 +88,10 @@ fn session(
         "client":keys_json(keys),"proof":proof}),
     )
 }
-fn execute(keys: &IssuerSigningKeys, cmd: Command) -> Result<Value> {
+fn execute(keys: &IssuerSigningKeys, persistent: bool, cmd: Command) -> Result<Value> {
     match cmd {
         Command::PublicKeys => Ok(
-            json!({"profile":"qauth-v3-experimental","key_id":hex::encode(keys.key_id()),"client":keys_json(keys)}),
+            json!({"profile":"qauth-v3-experimental","key_id":hex::encode(keys.key_id()),"client":keys_json(keys),"persistent":persistent}),
         ),
         Command::EnrollmentProof {
             tenant,
@@ -203,8 +203,46 @@ fn execute(keys: &IssuerSigningKeys, cmd: Command) -> Result<Value> {
     }
 }
 
+/// Client identity: ephemeral (default) or persistent and sealed
+/// (`QAUTH_CLIENT_KEY_FILE`, wrapped by `QAUTH_CLIENT_KEK_FILE` or, with the
+/// `os-keychain` feature, `QAUTH_CLIENT_KEY_BACKEND=os-keychain`). Any failure
+/// to open a configured identity is fatal: never a silent ephemeral fallback.
+fn identity() -> std::result::Result<(IssuerSigningKeys, bool), String> {
+    let Ok(path) = std::env::var("QAUTH_CLIENT_KEY_FILE") else {
+        return Ok((IssuerSigningKeys::generate(), false));
+    };
+    let profile = std::env::var("QAUTH_CLIENT_PROFILE").unwrap_or_else(|_| "default".into());
+    let now = chrono::Utc::now().timestamp();
+    let backend = std::env::var("QAUTH_CLIENT_KEY_BACKEND").unwrap_or_else(|_| "kek-file".into());
+    let opened = match backend.as_str() {
+        "kek-file" => {
+            let kek_path = std::env::var("QAUTH_CLIENT_KEK_FILE")
+                .map_err(|_| "QAUTH_CLIENT_KEK_FILE is required".to_string())?;
+            let kek = qauth::keystore::SoftwareKek::from_file(&kek_path)
+                .map_err(|_| "client KEK unreadable or not 0600".to_string())?;
+            qauth::client_identity::load_or_create(&path, &profile, now, &kek)
+        },
+        #[cfg(feature = "os-keychain")]
+        "os-keychain" => {
+            let kek = qauth::client_identity::OsKeychainKek::for_profile(&profile)
+                .map_err(|e| e.to_string())?;
+            qauth::client_identity::load_or_create(&path, &profile, now, &kek)
+        },
+        _ => return Err("unsupported QAUTH_CLIENT_KEY_BACKEND".into()),
+    };
+    opened
+        .map(|(keys, _)| (keys, true))
+        .map_err(|e| e.to_string())
+}
+
 fn main() -> io::Result<()> {
-    let keys = IssuerSigningKeys::generate();
+    let (keys, persistent) = match identity() {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("qauth-client-v3: {e}");
+            std::process::exit(1);
+        },
+    };
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut input = stdin.lock();
@@ -222,7 +260,7 @@ fn main() -> io::Result<()> {
         }
         let result = serde_json::from_slice::<Command>(&line)
             .map_err(|_| invalid())
-            .and_then(|cmd| execute(&keys, cmd));
+            .and_then(|cmd| execute(&keys, persistent, cmd));
         let response = match result {
             Ok(value) => json!({"ok":true,"value":value}),
             Err(_) => json!({"ok":false,"error":"invalid_request"}),

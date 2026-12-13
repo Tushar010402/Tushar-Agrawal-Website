@@ -236,6 +236,50 @@ def main() -> None:
                      document_sha256=current[0]["document_sha256"])
             time.sleep(float(os.environ.get("QAUTH_FIXTURE_POLICY_WAIT", "2.5")))
             resource(live["access_token"])
+        if os.environ.get("QAUTH_FIXTURE_PERSISTENT") == "1":
+            # A sealed persistent identity survives engine restarts: enroll once,
+            # restart the engine, log in again without re-enrolling.
+            import tempfile
+            with tempfile.TemporaryDirectory() as tmp:
+                kek = os.path.join(tmp, "client.kek")
+                fd = os.open(kek, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                os.write(fd, base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"="))
+                os.close(fd)
+                env = dict(os.environ, QAUTH_CLIENT_KEY_FILE=os.path.join(tmp, "client.key"),
+                           QAUTH_CLIENT_KEK_FILE=kek, QAUTH_CLIENT_PROFILE="smoke-device")
+                engine = os.environ["QAUTH_NATIVE_ENGINE"]
+                ids = []
+                for round_ in (1, 2):
+                    with NativeClient(engine, env=env) as device:
+                        info = device.call("public_keys")
+                        assert info["persistent"] is True
+                        ids.append(info["key_id"])
+                        if round_ == 1:
+                            e = device.call("enrollment_proof", tenant=TENANT, issuer=ISSUER,
+                                            application_id=APP)
+                            admin_ok("enroll-key", application_id=APP, client=e["client"],
+                                     proof=e["proof"])
+                        pkce = device.call("pkce")
+                        now = int(time.time())
+                        claims = dict(adapter="mac-fixture-adapter", issuer=ISSUER, tenant=TENANT,
+                                      subject=SUBJECT, application_id=APP, redirect_uri=REDIRECT,
+                                      audience=AUDIENCE, policy_ref=POLICY, client_id=info["key_id"],
+                                      code_challenge=pkce["challenge"],
+                                      assertion_id=secrets.token_hex(16),
+                                      issued_at=now - 1, expires_at=now + 90)
+                        assertion = subprocess.run(
+                            [tools, "assertion", keys_dir], input=json.dumps(claims).encode(),
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
+                            env=dict(os.environ, QAUTH_DEV_TOOLS="1")).stdout.decode()
+                        code = request("/v3/authorization-code", {"assertion": assertion})["code"]
+                        issued = request("/v3/token", device.call(
+                            "code_exchange", tenant=TENANT, issuer=ISSUER, endpoint=ENDPOINT,
+                            code=code, verifier=pkce["verifier"], application_id=APP,
+                            redirect_uri=REDIRECT))
+                        signed = device.call("resource_headers", token=issued["access_token"],
+                                             method="GET", target=RESOURCE)
+                        assert request("/v3/resource", headers=signed)["authorized"] is True
+                assert ids[0] == ids[1], "same identity after restart"
         if os.environ.get("QAUTH_FIXTURE_WITHDRAW_APP") == "1":
             third=login()
             resource(third["access_token"])
@@ -243,6 +287,7 @@ def main() -> None:
             resource(third["access_token"],expected=401)
         print("PASS: signed handoff, code exchange, resource proof/replay, rotation, reuse revocation and logout" +
               (", key rotation/compromise" if os.environ.get("QAUTH_FIXTURE_ROTATE") == "1" else "") +
+              (", persistent client identity" if os.environ.get("QAUTH_FIXTURE_PERSISTENT") == "1" else "") +
               (", live policy tighten/rollback" if os.environ.get("QAUTH_FIXTURE_POLICY_DB") == "1" else "") +
               (", application withdrawal" if os.environ.get("QAUTH_FIXTURE_WITHDRAW_APP") == "1" else ""))
 

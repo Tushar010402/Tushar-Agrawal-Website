@@ -27,6 +27,9 @@ postgres-tls = ["postgres-state", "dep:native-tls", "dep:postgres-native-tls"]
 http-service = ["postgres-tls", "dep:axum", "dep:tokio"]
 # Provider-independent OIDC identity adapter (raises the MSRV of this feature to 1.88).
 oidc-adapter = ["http-service", "dep:openidconnect", "dep:hmac"]
+# Client wrapping key in the OS credential store (macOS Keychain, Windows
+# Credential Manager). Other platforms: explicit error, use a KEK file.
+os-keychain = ["dep:keyring"]
 wasm = ["wasm-bindgen", "js-sys", "console_error_panic_hook"]
 
 [dependencies]
@@ -103,6 +106,7 @@ postgres-native-tls = { version = "0.5", optional = true }
 # Maintained OIDC client: discovery, JWKS, PKCE, ID-token verification.
 openidconnect = { version = "4.1", default-features = false, features = ["reqwest", "native-tls", "timing-resistant-secret-traits"], optional = true }
 hmac = { version = "0.12", optional = true }
+keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"], optional = true }
 
 [dev-dependencies]
 hex = "0.4"

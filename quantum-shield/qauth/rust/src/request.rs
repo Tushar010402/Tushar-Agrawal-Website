@@ -148,6 +148,7 @@ impl HybridRequestProof {
         })
     }
 
+    #[cfg_attr(not(feature = "postgres-state"), allow(dead_code))]
     pub(crate) fn nonce(&self) -> [u8; 16] {
         self.nonce
     }
