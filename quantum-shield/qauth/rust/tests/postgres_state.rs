@@ -197,6 +197,7 @@ fn authorization_service_integration(url: &str, admin: &mut Client) {
     use qauth::authorization::{
         create_code_exchange_proof, generate_pkce_verifier, pkce_s256,
         AuthorizationService, CodeExchange, VerifiedAuthorization, AUTHORIZATION_SCHEMA_V2,
+        create_session_proof, SessionOperation, SessionRequest, SESSION_SCHEMA_V3,
     };
     use qauth::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys};
     use qauth::policy::{EvaluationContext, PolicyEngine};
@@ -219,6 +220,7 @@ fn authorization_service_integration(url: &str, admin: &mut Client) {
     ).unwrap();
     let client_id = client_public.key_id();
     admin.batch_execute(AUTHORIZATION_SCHEMA_V2).unwrap();
+    admin.batch_execute(SESSION_SCHEMA_V3).unwrap();
     admin.execute("INSERT INTO qauth_security.scopes(tenant,issuer) VALUES($1,$2)",
         &[&TENANT,&AUTH_ISSUER]).unwrap();
     admin.execute("INSERT INTO qauth_security.subjects(tenant,issuer,subject) VALUES($1,$2,$3)",
@@ -332,10 +334,24 @@ fn authorization_service_integration(url: &str, admin: &mut Client) {
     let proof = HybridRequestProof::create(&client,&issued.access_token,&input).unwrap().encode();
     assert!(gate.authorize(&issued.access_token,&proof,&client_public,&input,
         TrustedBindings::default(),context.clone()).is_ok());
-    admin.execute(
-        "UPDATE qauth_security.grants SET active=false WHERE tenant=$1 AND issuer=$2 AND grant_id=$3",
-        &[&TENANT,&AUTH_ISSUER,&issued.grant_id],
-    ).unwrap();
+    // Rotate, reject a literal proof replay without destroying the grant,
+    // then detect a newly signed reuse of the consumed secret.
+    let refresh = SessionRequest { refresh_token:&issued.refresh_token,application_id:APP };
+    let refresh_proof = create_session_proof(&client,TENANT,AUTH_ISSUER,ENDPOINT,&refresh,
+        SessionOperation::Refresh).unwrap();
+    let rotated = service.refresh(&refresh,&client_public,&refresh_proof).unwrap();
+    assert_ne!(issued.refresh_token.as_str(),rotated.refresh_token.as_str());
+    assert_eq!(issued.grant_id,rotated.grant_id);
+    assert!(service.refresh(&refresh,&client_public,&refresh_proof).is_err());
+    let fresh_proof = HybridRequestProof::create(&client,&rotated.access_token,&input).unwrap().encode();
+    assert!(gate.authorize(&rotated.access_token,&fresh_proof,&client_public,&input,
+        TrustedBindings::default(),context.clone()).is_ok());
+    let reuse = create_session_proof(&client,TENANT,AUTH_ISSUER,ENDPOINT,&refresh,
+        SessionOperation::Refresh).unwrap();
+    assert!(service.refresh(&refresh,&client_public,&reuse).is_err());
+    let fresh_proof = HybridRequestProof::create(&client,&rotated.access_token,&input).unwrap().encode();
+    assert!(gate.authorize(&rotated.access_token,&fresh_proof,&client_public,&input,
+        TrustedBindings::default(),context.clone()).is_err());
     let fresh = HybridRequestProof::create(&client,&issued.access_token,&input).unwrap().encode();
     assert!(gate.authorize(&issued.access_token,&fresh,&client_public,&input,
         TrustedBindings::default(),context).is_err());

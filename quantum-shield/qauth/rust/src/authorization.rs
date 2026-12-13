@@ -17,6 +17,9 @@ use std::sync::Mutex;
 use url::Url;
 use zeroize::Zeroizing;
 
+mod sessions;
+pub use sessions::{create_session_proof, SessionOperation, SessionRequest, SESSION_SCHEMA_V3};
+
 /// Install once, after the security-state migration.
 pub const AUTHORIZATION_SCHEMA_V2: &str = include_str!("../migrations/0002_authorization_codes.sql");
 const CODE_TTL: i64 = 60;
@@ -169,6 +172,8 @@ pub struct IssuedAccessToken {
     pub access_token: Zeroizing<String>,
     /// Lifetime in seconds.
     pub expires_in: i64,
+    /// Rotating, opaque refresh secret. Never log or persist plaintext.
+    pub refresh_token: Zeroizing<String>,
     /// Persisted grant ID (not itself a credential).
     pub grant_id: String,
 }
@@ -334,8 +339,12 @@ impl<'a> AuthorizationService<'a> {
              VALUES($1,$2,$3,$4,$5,$5,$6)",
             &[&self.tenant,&self.issuer,&&payload.rid[..],&grant,&now,&expiry],
         ).map_err(database_error)?;
+        let refresh_token = sessions::insert_initial_session(
+            &mut tx, self.tenant, self.issuer, &grant, request.application_id,
+            request.redirect_uri, &payload.aud[0], &payload.pol, now, grant_expiry,
+        )?;
         tx.commit().map_err(database_error)?;
-        Ok(IssuedAccessToken { access_token: encoded, expires_in: ACCESS_TTL, grant_id: grant })
+        Ok(IssuedAccessToken { access_token: encoded, refresh_token, expires_in: ACCESS_TTL, grant_id: grant })
     }
 }
 

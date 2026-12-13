@@ -126,6 +126,8 @@ impl HybridRequestProof {
         Ok(Self { timestamp, nonce, signature })
     }
 
+    pub(crate) fn nonce(&self) -> [u8; 16] { self.nonce }
+
     pub(crate) fn verify(
         &self,
         client: &IssuerVerifyingKeys,
