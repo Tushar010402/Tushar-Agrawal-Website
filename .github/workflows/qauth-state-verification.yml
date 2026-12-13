@@ -51,6 +51,16 @@ jobs:
           set -o pipefail
           mkdir -p verification-logs
           cargo test --features postgres-state --test postgres_state -- --ignored --nocapture 2>&1 | tee verification-logs/postgres.txt
+      - name: Disposable PostgreSQL retention
+        if: always()
+        env:
+          PGPASSWORD: qauth-test-only
+          QAUTH_RETENTION_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_retention_test sslmode=disable"
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_retention_test"
+          cargo test --features postgres-state --test postgres_retention -- --ignored --nocapture 2>&1 | tee verification-logs/retention.txt
       - name: Preserve diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -9,11 +9,7 @@ use axum::{
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use postgres::{
-    config::{Host, SslMode, TargetSessionAttrs},
-    Client, Config, NoTls,
-};
-use postgres_native_tls::MakeTlsConnector;
+use postgres::Client;
 use qauth::authorization::{AuthorizationService, CodeExchange, IssuedAccessToken, SessionRequest};
 use qauth::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys, MLDSA_PUBLIC_KEY_SIZE};
 use qauth::error::{QAuthError, Result};
@@ -23,13 +19,7 @@ use qauth::request::{RequestInput, RequestValidator, TrustedBindings};
 use qauth::token::QTokenValidator;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{
-    env, fs,
-    net::{IpAddr, SocketAddr},
-    path::Path,
-    sync::Arc,
-    time::Duration,
-};
+use std::{env, fs, net::SocketAddr, path::Path, sync::Arc};
 use tokio::sync::Semaphore;
 use url::Url;
 use zeroize::Zeroizing;
@@ -223,34 +213,7 @@ impl Service {
     }
 
     fn connect(&self, value: &str) -> Result<Client> {
-        let db_error = || QAuthError::RevocationError("Database unavailable".into());
-        let mut cfg: Config = value.parse().map_err(|_| db_error())?;
-        cfg.connect_timeout(Duration::from_secs(5));
-        cfg.target_session_attrs(TargetSessionAttrs::ReadWrite);
-        cfg.options("-c statement_timeout=5000 -c lock_timeout=3000");
-        if self.dev_no_tls {
-            if cfg.get_hosts().is_empty()
-                || !cfg.get_hosts().iter().all(|h| match h {
-                    Host::Tcp(host) => host
-                        .parse::<IpAddr>()
-                        .map(|ip| ip.is_loopback())
-                        .unwrap_or(false),
-                    _ => false,
-                })
-                || cfg.get_hostaddrs().iter().any(|ip| !ip.is_loopback())
-            {
-                return Err(db_error());
-            }
-            cfg.ssl_mode(SslMode::Disable);
-            cfg.connect(NoTls).map_err(|_| db_error())
-        } else {
-            cfg.ssl_mode(SslMode::Require);
-            let tls = native_tls::TlsConnector::builder()
-                .build()
-                .map_err(|_| db_error())?;
-            cfg.connect(MakeTlsConnector::new(tls))
-                .map_err(|_| db_error())
-        }
+        qauth::postgres_state::connect_authoritative(value, self.dev_no_tls)
     }
 
     fn auth(&self) -> Result<AuthorizationService<'_>> {

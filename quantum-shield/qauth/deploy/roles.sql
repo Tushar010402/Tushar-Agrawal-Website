@@ -1,6 +1,7 @@
--- Apply with schema owner AFTER migrations 0001-0005.
--- The database administrator must create qauth_issuer_runtime and
--- qauth_resource_runtime as distinct NOLOGIN, NOSUPERUSER group roles.
+-- Apply with schema owner AFTER migrations 0001-0006.
+-- The database administrator must create qauth_issuer_runtime,
+-- qauth_resource_runtime and qauth_retention_runtime as distinct NOLOGIN,
+-- NOSUPERUSER group roles.
 -- Use separate LOGIN roles with only the corresponding group membership.
 -- Do not use the migration owner or a superuser for runtime connections.
 BEGIN;
@@ -27,4 +28,9 @@ GRANT UPDATE(consumed_at) ON qauth_security.authorization_codes,
     qauth_security.refresh_secrets TO qauth_issuer_runtime;
 GRANT UPDATE(active) ON qauth_security.grants TO qauth_issuer_runtime;
 GRANT UPDATE(idle_expires_at) ON qauth_security.grant_sessions TO qauth_issuer_runtime;
+-- Retention: EXECUTE only. No table privileges; the function enforces the
+-- margin floor, clock check and deletion watermark (migration 0006).
+GRANT USAGE ON SCHEMA qauth_security TO qauth_retention_runtime;
+GRANT EXECUTE ON FUNCTION qauth_security.purge_expired_state(integer,integer)
+    TO qauth_retention_runtime;
 COMMIT;

@@ -22,7 +22,9 @@ crate-type = ["cdylib", "rlib"]
 default = ["std"]
 std = []
 postgres-state = ["dep:postgres", "dep:url"]
-http-service = ["postgres-state", "dep:axum", "dep:tokio", "dep:native-tls", "dep:postgres-native-tls"]
+# Authenticated-TLS connections to the authoritative writer (shared by binaries).
+postgres-tls = ["postgres-state", "dep:native-tls", "dep:postgres-native-tls"]
+http-service = ["postgres-tls", "dep:axum", "dep:tokio"]
 wasm = ["wasm-bindgen", "js-sys", "console_error_panic_hook"]
 
 [dependencies]
@@ -120,6 +122,11 @@ required-features = ["http-service"]
 name = "qauth-client-v3"
 path = "src/bin/qauth-client-v3.rs"
 required-features = ["postgres-state"]
+
+[[bin]]
+name = "qauth-retention"
+path = "src/bin/qauth-retention.rs"
+required-features = ["postgres-tls"]
 
 [[bin]]
 name = "qauth-dev-tools"

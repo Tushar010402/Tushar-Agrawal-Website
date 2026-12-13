@@ -46,6 +46,11 @@ db_port="$(docker port "$container" 5432/tcp | awk -F: '/^127\.0\.0\.1:/ {print 
 export QAUTH_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_test sslmode=disable"
 cargo test --features postgres-state --test postgres_state -- --ignored 2>&1 | tee "$report/postgres.txt"
 unset QAUTH_TEST_DATABASE_URL
+# Retention runs against its own fresh database (all migrations, 0001-0006).
+docker exec "$container" createdb -U postgres qauth_retention_test
+export QAUTH_RETENTION_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_retention_test sslmode=disable"
+cargo test --features postgres-state --test postgres_retention -- --ignored 2>&1 | tee "$report/retention.txt"
+unset QAUTH_RETENTION_TEST_DATABASE_URL
 
 # Separate, fresh HTTP fixture database; no integration-test state reused.
 docker exec "$container" createdb -U postgres qauth_http_test
@@ -58,6 +63,7 @@ resource_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 docker exec -i "$container" psql -X -U postgres -d qauth_http_test -v ON_ERROR_STOP=1 >/dev/null <<SQL
 CREATE ROLE qauth_issuer_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_resource_runtime NOLOGIN NOSUPERUSER;
+CREATE ROLE qauth_retention_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_fixture_issuer LOGIN NOSUPERUSER PASSWORD '$issuer_password';
 CREATE ROLE qauth_fixture_resource LOGIN NOSUPERUSER PASSWORD '$resource_password';
 GRANT qauth_issuer_runtime TO qauth_fixture_issuer;
