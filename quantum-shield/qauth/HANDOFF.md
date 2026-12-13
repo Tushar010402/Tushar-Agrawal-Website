@@ -1,7 +1,7 @@
 # QAuth — master engineering handoff
 
 **Owner:** Tushar Agrawal  
-**Updated:** 2026-12-13  
+**Updated:** 2026-12-14  
 **Repository:** https://github.com/Tushar010402/Tushar-Agrawal-Website  
 **Development branch:** qauth/security-hardening-20261213  
 **Draft PR:** https://github.com/Tushar010402/Tushar-Agrawal-Website/pull/1  
@@ -61,7 +61,7 @@ All items below are **committed source, not runtime-qualified implementations**.
 | TypeScript bridge | sdks/typescript/src/v3.ts | Native process wrapper |
 | Integration fixtures | rust/tests/postgres_state.rs; deploy/mac_smoke.py; SDK fixture drivers | Written, not executed |
 | Mac harness | deploy/mac-validation.sh; MAC-DEVELOPMENT-HANDOVER.md | Written one-command disposable build/database/HTTP fixture, all three wrappers |
-| CI | ../../.github/workflows/qauth-state-verification.yml; qauth-ci.yml | Failure, no passing runtime evidence |
+| CI | ../../.github/workflows/qauth-state-verification.yml; qauth-ci.yml | Jobs never start: GitHub account billing lock (see section 5). Workflows corrected 2026-12-14; no CI run has executed code yet |
 
 ### Required reading
 
@@ -103,6 +103,28 @@ Latest implementation snapshot b87acf7d039d:
 - Prior implementation head d9445b9e008e also failed runs 49136469905 and 49136469943. Earlier runs 49108777518, 49109273097, 49109863001 and 49109863088 failed. Earlier job-log retrieval returned HTTP 404 / BlobNotFound; actual cause remains unestablished.
 - No successful Rust compilation, executable run, SQL migration, regression test, SDK fixture, benchmark, FIPS 204 known-answer verification or independent security audit was recorded in the development conversation. The authoring environment was not a validated Mac/Rust/PostgreSQL test environment.
 - Formal Mac qualification deferred by owner. Existing harness is written but not proven to pass.
+
+### 2026-12-14 update — CI root cause and first local development runs
+
+**CI root cause established.** Every job in runs 49137123397 and 49137123394 (and the earlier runs) has an empty step list and no runner. The check-run annotation reads: "The job was not started because your account is locked due to a billing issue." No workflow has ever compiled or tested this branch. The fix is an owner action on the GitHub account (billing/spending limit); it is not a code defect. The workflow files were still corrected (see ledger) so they are meaningful once Actions can run.
+
+**First compile and development-time runs** on the owner's development Mac (x86_64, macOS, rustc 1.93.0, Go 1.25.1, Node 24.3.0, Python 3.14.6, local PostgreSQL 14.18, no Docker). These are development feedback runs, **not** formal qualification: Postgres 14 instead of the harness's 16, and a socket/loopback throwaway cluster instead of the Docker container. The formal `deploy/mac-validation.sh` run remains owner-initiated.
+
+| Check (from quantum-shield/qauth) | Result at 09f9baf |
+|---|---|
+| `cargo check --all-targets --features http-service` | Failed once (E0277, adapter_id `[u8;32]` not ToSql); fixed in f16d214; now passes |
+| `cargo check --lib --no-default-features`, `--bins --features postgres-state` | Pass |
+| `cargo fmt -p quantum-qauth -- --check` | Pass |
+| `cargo clippy --all-targets --all-features -- -D warnings` | Pass for quantum-qauth (path dependency quantum-shield still warns; out of scope) |
+| `cargo test --all-features` (53 lib unit tests) + `cargo test --doc` | Pass |
+| `cargo test --features postgres-state --test postgres_state -- --ignored` against a fresh `qauth_test` | Pass (1 integration test: concurrency, nonce replay, revocation) |
+| Migrations 0001–0005 + `deploy/roles.sql` on a fresh database | Apply cleanly with ON_ERROR_STOP |
+| `deploy/mac_smoke.py` against a local `qauth-http` (restricted issuer/resource login roles, random passwords, loopback TCP) | Pass via Python, Go and TypeScript wrappers (TypeScript run includes application withdrawal) |
+| Python SDK: black, ruff, mypy, pytest | Pass (25 tests) |
+| Go SDK: gofmt -s, go vet, go test | Pass |
+| TypeScript SDK: eslint, tsc --noEmit, vitest, tsup build | Pass (22 tests) |
+
+The local smoke run used an uncommitted scratch wrapper that replicates the HTTP half of `mac-validation.sh`, with a `docker` shim that redirects `docker exec … psql` to the local cluster. The committed harness was not modified. Not yet run anywhere: Postgres 16, the Docker harness end to end, `cargo build --release`, cargo-audit, fuzzing, benchmarks, FIPS 204 known-answer vectors, Windows/Linux, and Node 18/20 or Python 3.9–3.12 matrices.
 
 Never claim "all development done" merely from the source inventory. Never suppress errors, disable required checks, use "|| true" to hide test failures, drop negative tests or weaken cryptographic checks to get green CI. Investigate real diagnostics in the Mac phase. A provider/API mismatch or compile error is a development defect to fix.
 
@@ -206,5 +228,14 @@ Every Claude Code session must:
 | 2026-12-13 | b87acf7d039d | Python/Go/TypeScript HTTP fixture coverage authored |
 | 2026-12-13 | CI 49136803305, 49136803294 | Both failed. No passing runtime evidence. Formal Mac validation deferred. |
 | 2026-12-13 | HANDOFF.md + CLAUDE.md | Continuation ledger and runbook; documentation only |
+| 2026-12-14 | CI annotations | Root cause of every CI failure: jobs never started (GitHub account billing lock). Owner action required |
+| 2026-12-14 | f16d214 | First compile: fixed E0277 (identity adapter id bound as bytea slice) |
+| 2026-12-14 | d958932 | vitest no longer loads the website's root PostCSS/Tailwind config |
+| 2026-12-14 | 9534712, 21d2961 | rustfmt; clippy -D warnings clean; completed an assertion-less subject-revocation test |
+| 2026-12-14 | ec3073c | Cargo.lock tracked; stable-only rustfmt.toml; wasm-feature lints fixed |
+| 2026-12-14 | 09f9baf | Python/Go/TS SDKs pass their CI lint/type/test gates; CI fmt scoped to crate; CI TS job no longer masks failures with `\|\| true` |
+| 2026-12-14 | local dev runs at 09f9baf | Unit, Postgres integration and the HTTP smoke fixture (Python/Go/TS) pass. Development evidence only (PG14, no Docker); formal qualification still pending |
+
+**Owner action needed:** clear the GitHub billing lock so Actions can run; until then CI gives no signal.
 
 **Next action:** follow section 6, focusing on canonical v3 specification, real verified identity/registration integration and security-critical state/operational gaps. Reuse existing Mac harness. Do not assume source or verification completion. Update this handoff after every work session. When the owner starts Mac testing, follow section 7, fix real failures and retain reproducible evidence.
