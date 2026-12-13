@@ -80,6 +80,7 @@ pub mod error;
 pub mod policy;
 pub mod proof;
 pub mod revocation;
+pub mod request;
 pub mod token;
 
 // Re-export commonly used types

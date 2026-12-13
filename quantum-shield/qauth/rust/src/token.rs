@@ -594,6 +594,12 @@ impl QTokenBuilder {
         self
     }
 
+    /// Bind this token to the combined Ed25519 and ML-DSA-65 client public keys.
+    /// Required by the experimental hybrid request validator.
+    pub fn hybrid_client(self, keys: &IssuerVerifyingKeys) -> Self {
+        self.client_key(&keys.key_id())
+    }
+
     /// Set IP hash
     pub fn ip_hash(mut self, hash: [u8; 32]) -> Self {
         self.ip_hash = Some(hash);
