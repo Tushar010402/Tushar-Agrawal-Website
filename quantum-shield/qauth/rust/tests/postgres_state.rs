@@ -181,6 +181,8 @@ fn durable_security_state_integration() {
         assert!(!state.check_and_consume(&check(&revoked,clock_ms(&mut admin),rand::random())).unwrap());
     }
 
+    authorization_service_integration(&url, &mut admin);
+
     // Terminate a disposable resource connection. No fail-open fallback.
     let mut lost = resource_connection(&url);
     let pid: i32 = lost.query_one("SELECT pg_backend_pid()",&[]).unwrap().get(0);
@@ -188,4 +190,170 @@ fn durable_security_state_integration() {
     let terminated: bool = admin.query_one("SELECT pg_terminate_backend($1)",&[&pid]).unwrap().get(0);
     assert!(terminated);
     assert!(lost_state.check_and_consume(&check(&f,clock_ms(&mut admin),rand::random())).is_err());
+}
+
+
+fn authorization_service_integration(url: &str, admin: &mut Client) {
+    use qauth::authorization::{
+        create_code_exchange_proof, generate_pkce_verifier, pkce_s256,
+        AuthorizationService, CodeExchange, VerifiedAuthorization, AUTHORIZATION_SCHEMA_V2,
+    };
+    use qauth::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys};
+    use qauth::policy::{EvaluationContext, PolicyEngine};
+    use qauth::request::{HybridRequestProof, RequestInput, RequestValidator, TrustedBindings};
+    use qauth::token::{QToken, QTokenValidator};
+
+    const TENANT: &str = "tenant-code-flow";
+    const AUTH_ISSUER: &str = "https://issuer.example.test/";
+    const ENDPOINT: &str = "https://issuer.example.test/token";
+    const AUDIENCE: &str = "https://resource.example.test";
+    const POLICY: &str = "urn:qauth:policy:integration";
+    const APP: &str = "test-app";
+    const REDIRECT: &str = "https://client.example.test/callback";
+    let subject = b"verified-test-subject";
+    let issuer = IssuerSigningKeys::generate();
+    let encryption = EncryptionKey::generate();
+    let client = IssuerSigningKeys::generate();
+    let client_public = IssuerVerifyingKeys::from_bytes(
+        &client.ed25519.public_key_bytes(), &client.mldsa.public_key_bytes(),
+    ).unwrap();
+    let client_id = client_public.key_id();
+    admin.batch_execute(AUTHORIZATION_SCHEMA_V2).unwrap();
+    admin.execute("INSERT INTO qauth_security.scopes(tenant,issuer) VALUES($1,$2)",
+        &[&TENANT,&AUTH_ISSUER]).unwrap();
+    admin.execute("INSERT INTO qauth_security.subjects(tenant,issuer,subject) VALUES($1,$2,$3)",
+        &[&TENANT,&AUTH_ISSUER,&&subject[..]]).unwrap();
+    admin.execute("INSERT INTO qauth_security.clients(tenant,issuer,client_id) VALUES($1,$2,$3)",
+        &[&TENANT,&AUTH_ISSUER,&&client_id[..]]).unwrap();
+    admin.execute(
+        "INSERT INTO qauth_security.applications(tenant,issuer,application_id) VALUES($1,$2,$3)",
+        &[&TENANT,&AUTH_ISSUER,&APP]).unwrap();
+    admin.execute(
+        "INSERT INTO qauth_security.application_redirects
+        (tenant,issuer,application_id,redirect_uri,audience,policy_ref) VALUES($1,$2,$3,$4,$5,$6)",
+        &[&TENANT,&AUTH_ISSUER,&APP,&REDIRECT,&AUDIENCE,&POLICY]).unwrap();
+    admin.execute(
+        "INSERT INTO qauth_security.enrolled_application_keys
+        (tenant,issuer,client_id,application_id) VALUES($1,$2,$3,$4)",
+        &[&TENANT,&AUTH_ISSUER,&&client_id[..],&APP]).unwrap();
+
+    // The test explicitly supplies a previously verified synthetic identity;
+    // this does not represent a real login or production identity provider.
+    let service = AuthorizationService::new(TENANT,AUTH_ISSUER,ENDPOINT,
+        &issuer,&encryption,connect(url)).unwrap();
+    let verifier = generate_pkce_verifier().unwrap();
+    let challenge = pkce_s256(&verifier).unwrap();
+    let mut verified = VerifiedAuthorization {
+        subject, application_id: APP, redirect_uri: REDIRECT,
+        audience: AUDIENCE, policy_ref: POLICY, client_id, code_challenge: &challenge,
+    };
+    verified.redirect_uri = "https://client.example.test/unregistered";
+    assert!(service.issue_code(&verified).is_err());
+    verified.redirect_uri = REDIRECT;
+    let code = service.issue_code(&verified).unwrap();
+    let mut exchange = CodeExchange {
+        code: &code, verifier: &verifier, application_id: APP, redirect_uri: REDIRECT,
+    };
+    // A legitimate client signing an incorrect verifier still cannot exchange.
+    let wrong_verifier = generate_pkce_verifier().unwrap();
+    exchange.verifier = &wrong_verifier;
+    let wrong = create_code_exchange_proof(&client,TENANT,AUTH_ISSUER,ENDPOINT,&exchange).unwrap();
+    assert!(service.exchange(&exchange,&client_public,&wrong).is_err());
+    exchange.verifier = &verifier;
+    let proof = create_code_exchange_proof(&client,TENANT,AUTH_ISSUER,ENDPOINT,&exchange).unwrap();
+    let wrong_key = IssuerSigningKeys::generate();
+    let wrong_public = IssuerVerifyingKeys::from_bytes(
+        &wrong_key.ed25519.public_key_bytes(), &wrong_key.mldsa.public_key_bytes(),
+    ).unwrap();
+    let wrong = create_code_exchange_proof(&wrong_key,TENANT,AUTH_ISSUER,ENDPOINT,&exchange).unwrap();
+    assert!(service.exchange(&exchange,&wrong_public,&wrong).is_err());
+    exchange.redirect_uri = "https://client.example.test/other";
+    let wrong = create_code_exchange_proof(&client,TENANT,AUTH_ISSUER,ENDPOINT,&exchange).unwrap();
+    assert!(service.exchange(&exchange,&client_public,&wrong).is_err());
+    exchange.redirect_uri = REDIRECT;
+
+    // Independent issuer workers contend for the same valid code.
+    let other_service = AuthorizationService::new(TENANT,AUTH_ISSUER,ENDPOINT,
+        &issuer,&encryption,connect(url)).unwrap();
+    let barrier = Arc::new(Barrier::new(2));
+    let (one,two) = std::thread::scope(|scope| {
+        let a = Arc::clone(&barrier);
+        let b = Arc::clone(&barrier);
+        let service_ref = &service;
+        let other_ref = &other_service;
+        let exchange_ref = &exchange;
+        let key_ref = &client_public;
+        let proof_ref = &proof;
+        let first = scope.spawn(move || {
+            a.wait();
+            service_ref.exchange(exchange_ref,key_ref,proof_ref)
+        });
+        let second = scope.spawn(move || {
+            b.wait();
+            other_ref.exchange(exchange_ref,key_ref,proof_ref)
+        });
+        (first.join().unwrap(),second.join().unwrap())
+    });
+    assert_ne!(one.is_ok(),two.is_ok(),"one code may create exactly one grant");
+    let issued = one.or(two).unwrap();
+    assert_eq!(issued.expires_in,600);
+    assert!(service.exchange(&exchange,&client_public,&proof).is_err());
+
+    // The token returned by issuance must already be durably registered and
+    // accepted by the resource gate, not merely syntactically valid.
+    let token = QToken::decode(&issued.access_token).unwrap();
+    let claims = token.decrypt_payload(&encryption).unwrap();
+    assert_eq!(claims.sub.as_slice(),&subject[..]);
+    assert_eq!(claims.cst["grant"].as_str(),Some(issued.grant_id.as_str()));
+    let registered: bool = admin.query_one(
+        "SELECT EXISTS(SELECT 1 FROM qauth_security.issued_tokens
+           WHERE tenant=$1 AND issuer=$2 AND revocation_id=$3 AND grant_id=$4)",
+        &[&TENANT,&AUTH_ISSUER,&&claims.rid[..],&issued.grant_id],
+    ).unwrap().get(0);
+    assert!(registered);
+
+    let issuer_public = IssuerVerifyingKeys::from_bytes(
+        &issuer.ed25519.public_key_bytes(), &issuer.mldsa.public_key_bytes(),
+    ).unwrap();
+    let token_validator = QTokenValidator::new(issuer_public,
+        EncryptionKey::from_bytes(encryption.to_bytes()),AUTH_ISSUER.into(),AUDIENCE.into());
+    let mut policies = PolicyEngine::new();
+    policies.load_policy_json(r#"{
+        "id":"urn:qauth:policy:integration","version":"2026-12-13",
+        "issuer":"https://issuer.example.test/",
+        "rules":[{"effect":"allow","resources":["projects/*"],"actions":["read"]}]
+    }"#).unwrap();
+    let state = PostgresSecurityState::new(resource_connection(url));
+    let gate = RequestValidator::new(&token_validator,&policies,&state,TENANT).unwrap();
+    let input = RequestInput { method:"GET", target:"https://resource.example.test/projects/1", body:None };
+    let mut context = EvaluationContext::default();
+    context.resource.path = "projects/1".into();
+    context.request.action = "read".into();
+    let proof = HybridRequestProof::create(&client,&issued.access_token,&input).unwrap().encode();
+    assert!(gate.authorize(&issued.access_token,&proof,&client_public,&input,
+        TrustedBindings::default(),context.clone()).is_ok());
+    admin.execute(
+        "UPDATE qauth_security.grants SET active=false WHERE tenant=$1 AND issuer=$2 AND grant_id=$3",
+        &[&TENANT,&AUTH_ISSUER,&issued.grant_id],
+    ).unwrap();
+    let fresh = HybridRequestProof::create(&client,&issued.access_token,&input).unwrap().encode();
+    assert!(gate.authorize(&issued.access_token,&fresh,&client_public,&input,
+        TrustedBindings::default(),context).is_err());
+
+    // Expired code must not create another grant.
+    let expired = service.issue_code(&verified).unwrap();
+    admin.execute(
+        "UPDATE qauth_security.authorization_codes SET
+           created_at=created_at-120,expires_at=expires_at-120
+         WHERE tenant=$1 AND issuer=$2 AND consumed_at IS NULL",
+        &[&TENANT,&AUTH_ISSUER],
+    ).unwrap();
+    exchange.code = &expired;
+    let proof = create_code_exchange_proof(&client,TENANT,AUTH_ISSUER,ENDPOINT,&exchange).unwrap();
+    assert!(service.exchange(&exchange,&client_public,&proof).is_err());
+    let grants: i64 = admin.query_one(
+        "SELECT count(*) FROM qauth_security.grants WHERE tenant=$1 AND issuer=$2",
+        &[&TENANT,&AUTH_ISSUER],
+    ).unwrap().get(0);
+    assert_eq!(grants,1);
 }
