@@ -1,5 +1,7 @@
 # QuantumAuth Core Protocol Specification
 
+> **Superseded for v3.** This document describes the historical v1 protocol. The canonical experimental v3 specification is [QAUTH-V3.md](QAUTH-V3.md); v3 rejects v1 tokens, keys and proofs and has no fallback. Do not implement v3 from this document.
+
 **Version**: 1.0.0
 **Status**: Draft
 **Last Updated**: 2026-01-30
