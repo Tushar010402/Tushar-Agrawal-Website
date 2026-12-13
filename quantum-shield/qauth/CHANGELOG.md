@@ -77,3 +77,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Unreleased]: https://github.com/Tushar010402/quantum-shield/compare/qauth-v0.1.0...HEAD
 [0.1.0]: https://github.com/Tushar010402/quantum-shield/releases/tag/qauth-v0.1.0
+
+## [Unreleased] — experimental v3 development candidate (branch qauth/security-hardening-20261213)
+
+Not released. See `HANDOFF.md` (ledger and status) and
+`spec/RELEASE-AND-MIGRATION.md` (release gates). Highlights:
+
+- **Protocol:** v3 wire profile `0x03` with hybrid ML-DSA-65 + Ed25519 signatures and proofs, encrypted claims and purpose-separated transcripts (`spec/QAUTH-V3.md`); published-vector conformance tests.
+- **State (PostgreSQL migrations 0001–0011):** replay and revocation; code, PKCE and session lifecycle; bounded retention; audited control plane; OIDC adapter state; versioned policies; issuer key registry; hash-chained audit and restore fence.
+- **Services and tools:** `qauth-http` (hardened), `qauth-oidc-adapter` (provider-independent OIDC BFF), `qauth-admin`, `qauth-keys`, `qauth-retention`, `qauth-client-v3` (persistent sealed identity).
+- **SDKs:** Python, Go and TypeScript v3 wrappers with one hardened contract. Legacy v1 APIs are fenced behind the `legacy-v1` feature or deprecated.
+- **Operations:** Prometheus metrics, JSON access logs, deployment templates, runbook.
+- **Breaking:** v1/v2 tokens, keys and proofs are rejected, with no fallback. The legacy Rust APIs need `--features legacy-v1`.

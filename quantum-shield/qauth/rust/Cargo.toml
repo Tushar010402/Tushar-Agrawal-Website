@@ -30,7 +30,10 @@ oidc-adapter = ["http-service", "dep:openidconnect", "dep:hmac"]
 # Client wrapping key in the OS credential store (macOS Keychain, Windows
 # Credential Manager). Other platforms: explicit error, use a KEK file.
 os-keychain = ["dep:keyring"]
-wasm = ["wasm-bindgen", "js-sys", "console_error_panic_hook"]
+# Legacy v1 APIs (Ed25519-only request proof, in-memory revocation, WASM
+# bindings, demo CLI). NOT v3 authorization paths; off by default.
+legacy-v1 = []
+wasm = ["legacy-v1", "wasm-bindgen", "js-sys", "console_error_panic_hook"]
 
 [dependencies]
 # QuantumShield crypto primitives
@@ -117,10 +120,17 @@ tokio = { version = "1.35", features = ["rt-multi-thread", "macros"] }
 [[example]]
 name = "complete_flow"
 path = "examples/complete_flow.rs"
+required-features = ["legacy-v1"]
 
 [[bench]]
 name = "qauth_benchmarks"
 harness = false
+required-features = ["legacy-v1"]
+
+[[bin]]
+name = "qauth"
+path = "src/bin/qauth.rs"
+required-features = ["legacy-v1"]
 
 [[bench]]
 name = "v3_benchmarks"

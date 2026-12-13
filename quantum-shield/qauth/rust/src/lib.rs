@@ -92,8 +92,14 @@ pub mod policy;
 pub mod policy_store;
 #[cfg(feature = "postgres-state")]
 pub mod postgres_state;
+/// Legacy v1 request proof (Ed25519 only). Not a v3 authorization path:
+/// use [`request::RequestValidator`] with hybrid proofs.
+#[cfg(feature = "legacy-v1")]
 pub mod proof;
 pub mod request;
+/// Legacy in-memory revocation helpers. Not authoritative state: v3 uses
+/// `postgres_state` (fail-closed, durable).
+#[cfg(feature = "legacy-v1")]
 pub mod revocation;
 pub mod token;
 
@@ -101,7 +107,9 @@ pub mod token;
 pub use crypto::{DualSignature, EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys};
 pub use error::{ErrorCode, QAuthError, Result};
 pub use policy::{Effect, EvaluationContext, EvaluationResult, Policy, PolicyEngine, Rule};
+#[cfg(feature = "legacy-v1")]
 pub use proof::{ProofGenerator, ProofOfPossession, ProofValidator};
+#[cfg(feature = "legacy-v1")]
 pub use revocation::{
     InMemoryRevocationStore, RevocationCache, RevocationChecker, RevocationEntry, RevocationReason,
     RevocationStatus, RevocationStore,
@@ -128,12 +136,14 @@ pub mod prelude {
     pub use crate::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys};
     pub use crate::error::{QAuthError, Result};
     pub use crate::policy::{Effect, EvaluationContext, Policy, PolicyEngine};
+    #[cfg(feature = "legacy-v1")]
     pub use crate::proof::{ProofGenerator, ProofOfPossession, ProofValidator};
+    #[cfg(feature = "legacy-v1")]
     pub use crate::revocation::{RevocationChecker, RevocationEntry, RevocationReason};
     pub use crate::token::{QToken, QTokenBuilder, QTokenValidator, TokenType};
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "legacy-v1"))]
 mod integration_tests {
     use super::*;
     use std::sync::Arc;

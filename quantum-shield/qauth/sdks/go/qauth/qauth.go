@@ -1,5 +1,9 @@
 // Package qauth provides the QuantumAuth SDK for Go.
 //
+// Deprecated: this is the legacy v1 SDK. It does not implement the v3
+// hybrid request, session or token profile and must not be used as a v3
+// fallback. Use github.com/Tushar010402/qauth-go/qauth/v3 (native engine).
+//
 // QuantumAuth is a next-generation authentication and authorization protocol
 // designed to replace OAuth 2.0 and JWT with post-quantum cryptographic security.
 //

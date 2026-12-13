@@ -1,33 +1,86 @@
-# QAuth experimental v3 — development handover
+# QAuth experimental v3: Mac qualification handover
 
-Branch: qauth/security-hardening-20261213. Draft PR #1. All changes isolated; no merge, release, live credentials or deployment. This is a candidate reference implementation, NOT a qualified authentication platform.
+Branch: `qauth/security-hardening-20261213`, draft PR #1. All changes are isolated: no merge, release, live credentials or deployment.
 
-## Development delivered
+This is a **development candidate**, not a qualified authentication platform. `HANDOFF.md` holds the exact commit, the ledger and the open items. `spec/RELEASE-AND-MIGRATION.md` lists the release gates.
 
-- Hybrid ML-DSA-65 + Ed25519 issuer signatures and client proof, authenticated encrypted envelope, explicit version/type checks.
-- Unified request authorization, tenant/grant/key binding, policy evaluation, transactional PostgreSQL replay/revocation.
-- Application/redirect/key registration state, PKCE S256 single-use code exchange, atomic token registration.
-- Opaque rotating refresh secrets, reuse detection, logout, registration withdrawal revocation, trusted signed identity handoff.
-- Loopback native HTTP reference service and shared native client bridge for Python/Go/Node. Independent disposable key and synthetic identity fixture.
-- Five SQL migrations, runtime database role separation template, source-level regression tests and an integrated local validation script.
+## What the candidate contains
 
-## Mac validation — run only when ready
+- **Protocol (`spec/QAUTH-V3.md`):**
+  - hybrid ML-DSA-65 + Ed25519 issuer signatures and client proofs;
+  - an authenticated, encrypted token envelope;
+  - purpose-separated transcripts;
+  - published-vector conformance tests.
+- **PostgreSQL state (migrations 0001–0011):**
+  - replay and revocation;
+  - code, PKCE and session lifecycle;
+  - bounded retention with a deletion watermark;
+  - audited control plane;
+  - OIDC adapter state;
+  - versioned policies;
+  - issuer key registry;
+  - hash-chained audit with restore fencing.
+- **Services and tools:**
+  - **`qauth-http`:** pools, readiness, rate limit, deadlines, keystore rotation, database policy source, metrics.
+  - **`qauth-oidc-adapter`:** provider-independent; Keycloak is the reference.
+  - **Operator tools:** `qauth-admin`, `qauth-keys`, `qauth-retention`.
+  - **Native engine:** `qauth-client-v3`, with a persistent sealed identity.
+- **SDK wrappers (Python, Go, TypeScript):** one hardened contract. Legacy v1 APIs are fenced behind the `legacy-v1` feature or deprecated.
+- **Verification:** property, concurrency, conformance and fuzz-target sources, benchmarks.
+- **Deployment:** templates and `deploy/RUNBOOK.md`.
 
-Prerequisites: current stable Rust (declared minimum 1.85, actual MSRV must be tested), Xcode command-line tools, Docker Desktop running, Python 3.9+, Go 1.21+, Node 20+ and npm, and enough free disk for Rust builds and PostgreSQL image. No server credentials needed. Do not run the fixture on a production database. Clone/checkout the draft branch in a fresh worktree, not the live website directory:
+## Prerequisites
+
+| Requirement | Detail |
+|---|---|
+| Machine | Intel or Apple Silicon Mac |
+| Rust | Current stable (≥ 1.88 for the `oidc-adapter` feature) |
+| Toolchain | Xcode command-line tools, Git |
+| Docker | Docker Desktop **running** |
+| Languages | Python 3.9+, Go 1.21+, Node 20+ with npm |
+| Free disk | At least **8 GB** for the Rust builds, the PostgreSQL image and npm (plus about 1 GB for the optional Keycloak image) |
+
+The development Mac fell below 1 GB of free disk during development; check `df -h .` first. The script installs nothing and uses no real identities or credentials.
+
+## Run
+
+From a fresh worktree or clone of the branch, not the live website checkout:
 
 ```bash
-git clone --branch qauth/security-hardening-20261213 \
-  https://github.com/Tushar010402/Tushar-Agrawal-Website.git qauth-development
-cd qauth-development/quantum-shield/qauth
+cd quantum-shield/qauth
 QAUTH_RUN_DISPOSABLE_FIXTURE=1 bash deploy/mac-validation.sh
+# Optional: the same browser flow against a disposable Keycloak
+QAUTH_RUN_DISPOSABLE_FIXTURE=1 QAUTH_RUN_KEYCLOAK_FIXTURE=1 bash deploy/mac-validation.sh
 ```
 
-The script never changes master, publishes packages, or configures a remote server. It builds the native binaries, runs Rust library tests, creates a fresh loopback PostgreSQL container, runs database integration tests, creates a second disposable database with restricted issuer/resource roles, generates temporary fixture keys, starts the local HTTP service, and exercises the signed assertion → code → token → protected resource → refresh → reuse detection → logout flow independently through Python, Go and TypeScript wrappers, then tests application withdrawal with the final client. It prints the private report directory and cleans up its own fixture process, container and key directory. The script does not install dependencies or use real identities. A non-zero exit is a failure; inspect the logs, correct the source, and repeat from a fresh fixture. Never weaken checks to obtain a pass.
+The script runs these stages in order:
 
-Additional checks after the native fixture passes: cargo fmt --all -- --check, cargo clippy --features http-service --lib -- -D warnings, cargo audit after generating/reviewing the lockfile, fuzz targets, published NIST known-answer vectors, additional Go/Python/TypeScript cross-platform interoperability, malformed request and concurrency tests, latency/size measurement, TLS/proxy testing, and independent cryptographic review. The legacy SDK/WASM APIs and historical demos are not qualified by this script.
+1. **Rust:** library tests, then a build of every binary with `oidc-adapter`.
+2. **PostgreSQL:** a fresh PostgreSQL 16 container, then one fresh database per integration test: state, retention, admin, adapter, policy, keys, audit and fencing, concurrency.
+3. **HTTP fixture database:**
+   - migrations 0001–0011, `roles.sql` and one LOGIN per runtime role;
+   - the fixture policy is published and activated through `qauth-admin`;
+   - issuer keys come from a sealed keystore generated with `qauth-keys`.
+4. **HTTP flow, Python:** signed handoff, code, token, resource, replay, refresh rotation and reuse revocation, logout. Also issuer key rotation and compromise, a persistent client identity across engine restarts, and a live policy tighten (403) and rollback (200).
+5. **HTTP flow, Go:** the same flow.
+6. **OIDC adapter browser flow (test-only mock provider):** enrollment ticket, consent, CSRF/origin/state/replay refusals, remembered consent, seven provider fault modes, denial.
+7. **Optional Keycloak stage.**
+8. **HTTP flow, TypeScript:** ends with application withdrawal.
+9. **Audit chain verification** over everything the run recorded.
 
-## Remaining engineering and production gates
+Logs go to a private report directory printed at the end. Only resources the script created are cleaned up. **A non-zero exit is a real failure:** capture it in `QUALIFICATION-EVIDENCE-TEMPLATE.md`, fix it on the branch and rerun from a fresh fixture. Never weaken checks to obtain a pass.
 
-The reference service uses a pinned external signed identity adapter, not a complete OIDC provider, passkey ceremony or consent UI. A real adapter must be integrated with the customer's chosen identity provider and correctly bind user authentication, browser transaction state, consent and enrollment. No production password flow is implemented. Persistent hardware-backed client keys, platform-native SDK packaging, browser/WASM parity, versioned tenant policy administration, production KMS/HSM and key rotation, connection pooling, bounded nonce/refresh retention and recovery/replication, TLS edge and operational infrastructure, release process and external review are not delivered as fully verified production components. Do not represent them as complete. Use the roadmap gates to track these tasks; no merge/deploy/publish until explicit approval and successful evidence.
+## Development-run evidence so far (not qualification)
 
-CI previously reported failures without accessible logs; no passing Rust/PostgreSQL execution is recorded. All new tests and scripts are authored for later validation. Record exact commit, platform, toolchain, command, exit code, logs and findings in a validation report.
+Everything above except Docker, PostgreSQL 16 and Keycloak has been executed on the development Mac (x86_64, PostgreSQL 14 throwaway cluster, no Docker). See the `HANDOFF.md` ledger for each stage's commit and results. CI has never run: GitHub reports an account billing lock.
+
+## Still required after a passing run
+
+- Release gates G1–G10 in `spec/RELEASE-AND-MIGRATION.md`.
+- Independent cryptographic review.
+- Cargo-fuzz campaigns.
+- Load testing against OAuth/OIDC with DPoP or mTLS.
+- A restore drill.
+- Choosing a KMS/HSM provider.
+- Executing the os-keychain backend interactively.
+- Owner approval for any merge, deployment or publication.
