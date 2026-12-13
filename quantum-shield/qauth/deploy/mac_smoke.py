@@ -1,0 +1,156 @@
+"""Disposable end-to-end HTTP fixture. Run only through mac-validation.sh.
+
+No real user or external IdP is used. Plain HTTP is restricted to the local
+test service. The proof target is the configured logical HTTPS endpoint.
+"""
+from __future__ import annotations
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "sdks" / "python"))
+from qauth.v3 import NativeClient
+
+ISSUER = "https://qauth.example.test/"
+TENANT = "mac-fixture"
+APP = "mac-fixture-app"
+REDIRECT = "https://client.example.test/callback"
+AUDIENCE = "https://resource.example.test"
+POLICY = "urn:qauth:mac-fixture:resource"
+ENDPOINT = ISSUER + "v3/token"
+RESOURCE = ISSUER + "v3/resource"
+SUBJECT = "synthetic-user"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def main() -> None:
+    if os.environ.get("QAUTH_RUN_DISPOSABLE_FIXTURE") != "1":
+        raise RuntimeError("explicit disposable fixture opt-in required")
+    port = int(os.environ["QAUTH_FIXTURE_HTTP_PORT"])
+    if not 1024 <= port <= 65535:
+        raise RuntimeError("invalid local fixture port")
+    base = f"http://127.0.0.1:{port}"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    container = os.environ["QAUTH_FIXTURE_CONTAINER"]
+    if not container.startswith("qauth-mac-"):
+        raise RuntimeError("refusing non-fixture database")
+    tools = os.environ["QAUTH_FIXTURE_DEV_TOOLS"]
+    keys_dir = os.environ["QAUTH_FIXTURE_KEYS_DIR"]
+    binary = os.environ["QAUTH_FIXTURE_CLIENT"]
+
+    def request(path, payload=None, headers=None, expected=200):
+        data = None if payload is None else json.dumps(payload).encode()
+        request_headers = dict(headers or {})
+        if data is not None:
+            request_headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(base + path, data=data, headers=request_headers)
+        try:
+            with opener.open(req, timeout=10) as reply:
+                assert reply.status == expected, "unexpected success response"
+                assert reply.headers.get("Cache-Control") == "no-store"
+                return json.loads(reply.read(262144))
+        except urllib.error.HTTPError as exc:
+            if exc.code != expected:
+                raise RuntimeError(f"unexpected HTTP status {exc.code}, expected {expected}") from None
+            return None
+
+    def sql(script, key_id):
+        # Only a synthetic public key ID crosses into psql. No credentials.
+        subprocess.run(
+            ["docker","exec","-i",container,"psql","-X","-U","postgres","-d","qauth_http_test",
+             "-v","ON_ERROR_STOP=1","-v",f"client_id={key_id}"],
+            input=script.encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,
+        )
+
+    with NativeClient(binary) as client:
+        public = client.call("public_keys")
+        assert public["profile"] == "qauth-v3-experimental"
+        key_id = public["key_id"]
+        assert isinstance(key_id,str) and len(key_id)==64
+        sql("""
+BEGIN;
+INSERT INTO qauth_security.scopes(tenant,issuer) VALUES('mac-fixture','https://qauth.example.test/');
+INSERT INTO qauth_security.subjects(tenant,issuer,subject)
+ VALUES('mac-fixture','https://qauth.example.test/',convert_to('synthetic-user','UTF8'));
+INSERT INTO qauth_security.clients(tenant,issuer,client_id)
+ VALUES('mac-fixture','https://qauth.example.test/',decode(:'client_id','hex'));
+INSERT INTO qauth_security.applications(tenant,issuer,application_id)
+ VALUES('mac-fixture','https://qauth.example.test/','mac-fixture-app');
+INSERT INTO qauth_security.application_redirects(tenant,issuer,application_id,redirect_uri,audience,policy_ref)
+ VALUES('mac-fixture','https://qauth.example.test/','mac-fixture-app',
+ 'https://client.example.test/callback','https://resource.example.test','urn:qauth:mac-fixture:resource');
+INSERT INTO qauth_security.enrolled_application_keys(tenant,issuer,client_id,application_id)
+ VALUES('mac-fixture','https://qauth.example.test/',decode(:'client_id','hex'),'mac-fixture-app');
+COMMIT;
+""",key_id)
+        # No signing capability is present in the client bridge.
+        def login():
+            pkce=client.call("pkce")
+            now=int(time.time())
+            claims=dict(adapter="mac-fixture-adapter",issuer=ISSUER,tenant=TENANT,subject=SUBJECT,
+                application_id=APP,redirect_uri=REDIRECT,audience=AUDIENCE,policy_ref=POLICY,
+                client_id=key_id,code_challenge=pkce["challenge"],assertion_id=secrets.token_hex(16),
+                issued_at=now-1,expires_at=now+90)
+            env=dict(os.environ,QAUTH_DEV_TOOLS="1")
+            assertion=subprocess.run([tools,"assertion",keys_dir],input=json.dumps(claims).encode(),
+                stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True,env=env).stdout.decode()
+            code=request("/v3/authorization-code",{"assertion":assertion})["code"]
+            request("/v3/authorization-code",{"assertion":assertion},expected=401)
+            exchange=client.call("code_exchange",tenant=TENANT,issuer=ISSUER,endpoint=ENDPOINT,
+                code=code,verifier=pkce["verifier"],application_id=APP,redirect_uri=REDIRECT)
+            issued=request("/v3/token",exchange)
+            request("/v3/token",exchange,expected=401)
+            assert issued["token_type"]=="QAuth"
+            return issued
+
+        def resource(token, expected=200, headers=None):
+            signed=headers or client.call("resource_headers",token=token,method="GET",target=RESOURCE)
+            return request("/v3/resource",headers=signed,expected=expected)
+
+        def session(op, secret):
+            return client.call(op,tenant=TENANT,issuer=ISSUER,endpoint=ENDPOINT,
+                refresh_token=secret,application_id=APP)
+
+        issued=login()
+        headers=client.call("resource_headers",token=issued["access_token"],method="GET",target=RESOURCE)
+        assert resource(issued["access_token"],headers=headers)["authorized"] is True
+        resource(issued["access_token"],expected=401,headers=headers)
+        refresh=session("refresh",issued["refresh_token"])
+        rotated=request("/v3/token",refresh)
+        assert rotated["refresh_token"]!=issued["refresh_token"]
+        request("/v3/token",refresh,expected=401)
+        resource(rotated["access_token"])
+        # Freshly signed reuse revokes the whole grant.
+        request("/v3/token",session("refresh",issued["refresh_token"]),expected=401)
+        resource(rotated["access_token"],expected=401)
+        new=login()
+        resource(new["access_token"])
+        logout=session("logout",new["refresh_token"])
+        assert request("/v3/token",logout)["revoked"] is True
+        resource(new["access_token"],expected=401)
+        request("/v3/token",session("refresh",new["refresh_token"]),expected=401)
+        third=login()
+        resource(third["access_token"])
+        sql("UPDATE qauth_security.applications SET active=false WHERE tenant='mac-fixture';",key_id)
+        resource(third["access_token"],expected=401)
+        print("PASS: signed handoff, code exchange, resource proof/replay, rotation, reuse revocation, logout, application withdrawal")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        # Do not echo assertion, credentials, request objects or subprocess stdout.
+        print("FAIL: disposable QAuth HTTP fixture ("+type(exc).__name__+")",file=sys.stderr)
+        sys.exit(1)
