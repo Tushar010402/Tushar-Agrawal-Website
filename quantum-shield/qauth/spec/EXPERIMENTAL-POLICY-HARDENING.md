@@ -1,0 +1,5 @@
+# Experimental policy and HTTP hardening
+
+Policy parsing rejects unknown fields, unsupported inheritance/default-allow, and unsupported holiday/non-UTC/relationship semantics. Matching explicit deny rules override allow priorities. IP conditions use real IPv4/IPv6 prefix lengths and require trusted IP/geography evidence. MFA method and age checks require verified MFA and valid timestamps. Missing signed custom attributes fail closed. Resource gate checks policy issuer against the authenticated token issuer. The owner relationship is supported only with trusted resource ownership context. A complete relationship service, policy version lifecycle and a full semantic conformance audit remain release gates. Existing policy examples may need explicit migration.
+
+The HTTP reference service rejects wrong methods, query variants of fixed routes, and non-JSON token/code requests. It requires a read-write database connection and verifies all configured host addresses are loopback for explicit development-only non-TLS mode. Production TLS edge and authenticated database configuration remain required.

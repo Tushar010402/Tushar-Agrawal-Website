@@ -278,6 +278,9 @@ impl<'a> RequestValidator<'a> {
         if context.resource.path.is_empty() || context.request.action.is_empty() {
             return Err(QAuthError::PolicyError("Missing trusted resource or action".into()));
         }
+        let policy = self.policies.get_policy(&payload.pol)
+            .ok_or_else(|| QAuthError::PolicyError("Unregistered policy".into()))?;
+        if policy.issuer != payload.iss {return Err(QAuthError::PolicyError("Policy issuer mismatch".into()));}
         let decision = self.policies.evaluate(&payload.pol, &context)?;
         if decision.effect != Effect::Allow {
             return Err(QAuthError::PolicyError("Access denied".into()));

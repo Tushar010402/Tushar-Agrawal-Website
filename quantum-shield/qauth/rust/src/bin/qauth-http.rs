@@ -3,13 +3,13 @@
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, State},
-    http::{HeaderMap, HeaderValue, StatusCode, Uri},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use postgres::{config::{Host, SslMode}, Client, Config, NoTls};
+use postgres::{config::{Host, SslMode, TargetSessionAttrs}, Client, Config, NoTls};
 use postgres_native_tls::MakeTlsConnector;
 use qauth::authorization::{AuthorizationService, CodeExchange, IssuedAccessToken, SessionRequest};
 use qauth::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys, MLDSA_PUBLIC_KEY_SIZE};
@@ -144,12 +144,13 @@ impl Service {
         let db_error=|| QAuthError::RevocationError("Database unavailable".into());
         let mut cfg:Config=value.parse().map_err(|_|db_error())?;
         cfg.connect_timeout(Duration::from_secs(5));
+        cfg.target_session_attrs(TargetSessionAttrs::ReadWrite);
         cfg.options("-c statement_timeout=5000 -c lock_timeout=3000");
         if self.dev_no_tls {
             if cfg.get_hosts().is_empty() || !cfg.get_hosts().iter().all(|h| match h {
                 Host::Tcp(host)=>host.parse::<IpAddr>().map(|ip|ip.is_loopback()).unwrap_or(false),
                 _=>false,
-            }) {return Err(db_error());}
+            }) || cfg.get_hostaddrs().iter().any(|ip|!ip.is_loopback()) {return Err(db_error());}
             cfg.ssl_mode(SslMode::Disable);
             cfg.connect(NoTls).map_err(|_|db_error())
         } else {
@@ -200,7 +201,8 @@ where F:FnOnce(&Service)->Result<Value>+Send+'static {
 #[serde(deny_unknown_fields)]
 struct AssertionRequest { assertion:String }
 
-async fn code(State(state):State<Arc<Service>>,body:Bytes)->Response {
+async fn code(State(state):State<Arc<Service>>,uri:Uri,headers:HeaderMap,body:Bytes)->Response {
+    if !json_endpoint(&uri,&headers,"/v3/authorization-code") {return response(StatusCode::BAD_REQUEST,json!({"error":"invalid_request"}));}
     blocking(state,move |s| {
         let request:AssertionRequest=serde_json::from_slice(&body).map_err(|_|invalid())?;
         let code=s.auth()?.issue_code_from_assertion(&request.assertion,&s.adapter,&s.adapter_keys)?;
@@ -223,7 +225,8 @@ fn issued_json(v:IssuedAccessToken)->Value {
     json!({"access_token":v.access_token.as_str(),"refresh_token":v.refresh_token.as_str(),
         "token_type":"QAuth","expires_in":v.expires_in})
 }
-async fn token(State(state):State<Arc<Service>>,body:Bytes)->Response {
+async fn token(State(state):State<Arc<Service>>,uri:Uri,headers:HeaderMap,body:Bytes)->Response {
+    if !json_endpoint(&uri,&headers,"/v3/token") {return response(StatusCode::BAD_REQUEST,json!({"error":"invalid_request"}));}
     blocking(state,move |s| {
         let input:TokenRequest=serde_json::from_slice(&body).map_err(|_|invalid())?;
         let auth=s.auth()?;
@@ -244,6 +247,10 @@ async fn token(State(state):State<Arc<Service>>,body:Bytes)->Response {
         }
     }).await
 }
+fn json_endpoint(uri:&Uri,headers:&HeaderMap,path:&str)->bool {
+    uri.path_and_query().map(|v|v.as_str())==Some(path)
+        && header(headers,"content-type",128).map(|v|v.eq_ignore_ascii_case("application/json")).unwrap_or(false)
+}
 fn header<'a>(headers:&'a HeaderMap,name:&str,max:usize)->Result<&'a str> {
     let mut values=headers.get_all(name).iter();
     let v=values.next().ok_or_else(invalid)?.to_str().map_err(|_|invalid())?;
@@ -251,8 +258,8 @@ fn header<'a>(headers:&'a HeaderMap,name:&str,max:usize)->Result<&'a str> {
     Ok(v)
 }
 
-async fn resource(State(state):State<Arc<Service>>,uri:Uri,headers:HeaderMap,body:Bytes)->Response {
-    if uri.path_and_query().map(|v|v.as_str())!=Some("/v3/resource") || !body.is_empty() {
+async fn resource(State(state):State<Arc<Service>>,method:Method,uri:Uri,headers:HeaderMap,body:Bytes)->Response {
+    if method!=Method::GET || uri.path_and_query().map(|v|v.as_str())!=Some("/v3/resource") || !body.is_empty() {
         return response(StatusCode::BAD_REQUEST,json!({"error":"invalid_request"}));
     }
     blocking(state,move |s| {
