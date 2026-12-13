@@ -1,0 +1,61 @@
+name: QAuth isolated state verification
+
+on:
+  pull_request:
+    branches: [master, main]
+    paths:
+      - 'quantum-shield/qauth/**'
+      - '.github/workflows/qauth-state-verification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: qauth_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: qauth-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d qauth_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      QAUTH_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_test sslmode=disable"
+      CARGO_TERM_COLOR: never
+      RUST_BACKTRACE: 1
+    defaults:
+      run:
+        working-directory: quantum-shield/qauth/rust
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Native core tests
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          rustc --version | tee verification-logs/toolchain.txt
+          cargo test --lib --features postgres-state 2>&1 | tee verification-logs/core.txt
+      - name: Disposable PostgreSQL integration
+        if: always()
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          cargo test --features postgres-state --test postgres_state -- --ignored --nocapture 2>&1 | tee verification-logs/postgres.txt
+      - name: Preserve diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qauth-native-state-diagnostics
+          path: quantum-shield/qauth/rust/verification-logs/
+          if-no-files-found: warn
+          retention-days: 7
