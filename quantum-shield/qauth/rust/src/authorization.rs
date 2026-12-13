@@ -260,6 +260,15 @@ impl<'a> AuthorizationService<'a> {
         })
     }
 
+    /// Give the connection back, e.g. to a pool. Every operation commits or
+    /// rolls back its own transaction before returning, so no transaction is
+    /// open. Fails if a panic poisoned the connection lock; drop it then.
+    pub fn into_client(self) -> Result<Client> {
+        self.db
+            .into_inner()
+            .map_err(|_| QAuthError::RevocationError("Authorization state unavailable".into()))
+    }
+
     /// Create a short-lived one-time code for an already verified interaction.
     /// Return only to the trusted redirect handler after database commit.
     pub fn issue_code(&self, verified: &VerifiedAuthorization<'_>) -> Result<Zeroizing<String>> {

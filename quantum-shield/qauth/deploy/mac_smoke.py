@@ -86,6 +86,27 @@ def main() -> None:
         assert (code == 0 and reply.get("ok") is True) or \
             reply.get("error") == "rejected by database (23505)", "admin setup failed: " + command
 
+    def probe(path, method="GET"):
+        req = urllib.request.Request(base + path, method=method)
+        try:
+            with opener.open(req, timeout=10) as reply:
+                return reply.status, reply.headers, json.loads(reply.read(4096))
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.headers, json.loads(exc.read(4096) or b"{}")
+
+    # Readiness checks both runtime roles and the migrated schema.
+    status, headers, body = probe("/readyz")
+    assert status == 200 and body == {"status": "ready"}, "service not ready"
+    for path, method, expected in [("/no-such-route", "GET", 404),
+                                   ("/v3/token", "GET", 405),
+                                   ("/v3/resource", "DELETE", 405)]:
+        status, headers, body = probe(path, method)
+        assert status == expected and "error" in body, "unexpected fallback " + path
+        assert headers.get("Cache-Control") == "no-store"
+        assert headers.get("X-Content-Type-Options") == "nosniff"
+        assert headers.get("Referrer-Policy") == "no-referrer"
+        assert headers.get("X-Frame-Options") == "DENY"
+
     with NativeClient(binary) as client:
         public = client.call("public_keys")
         assert public["profile"] == "qauth-v3-experimental"

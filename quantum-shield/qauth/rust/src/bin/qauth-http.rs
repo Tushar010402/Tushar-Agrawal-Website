@@ -9,17 +9,22 @@ use axum::{
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use postgres::Client;
 use qauth::authorization::{AuthorizationService, CodeExchange, IssuedAccessToken, SessionRequest};
 use qauth::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys, MLDSA_PUBLIC_KEY_SIZE};
 use qauth::error::{QAuthError, Result};
 use qauth::policy::{EvaluationContext, PolicyEngine};
-use qauth::postgres_state::PostgresSecurityState;
+use qauth::postgres_state::{ConnectionPool, PostgresSecurityState};
 use qauth::request::{RequestInput, RequestValidator, TrustedBindings};
 use qauth::token::QTokenValidator;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{env, fs, net::SocketAddr, path::Path, sync::Arc};
+use std::{
+    env, fs,
+    net::SocketAddr,
+    path::Path,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use tokio::sync::Semaphore;
 use url::Url;
 use zeroize::Zeroizing;
@@ -133,11 +138,71 @@ struct Service {
     issuer_keys: IssuerSigningKeys,
     encryption: EncryptionKey,
     adapter_keys: IssuerVerifyingKeys,
-    issuance_db: Zeroizing<String>,
-    resource_db: Zeroizing<String>,
+    issuer_pool: ConnectionPool,
+    resource_pool: ConnectionPool,
     policy: PolicyEngine,
-    dev_no_tls: bool,
     slots: Arc<Semaphore>,
+    limiter: RateLimiter,
+    deadline: Duration,
+}
+
+/// Global token bucket for the v3 endpoints: protects the database from
+/// floods. Per-client limits need the client address, which only the trusted
+/// TLS proxy knows; enforce those there.
+struct RateLimiter {
+    per_second: f64,
+    burst: f64,
+    state: std::sync::Mutex<(f64, Instant)>,
+}
+
+impl RateLimiter {
+    fn new(per_second: u32, burst: u32) -> Self {
+        Self {
+            per_second: f64::from(per_second),
+            burst: f64::from(burst),
+            state: std::sync::Mutex::new((f64::from(burst), Instant::now())),
+        }
+    }
+
+    fn try_acquire(&self) -> bool {
+        self.try_acquire_at(Instant::now())
+    }
+
+    fn try_acquire_at(&self, now: Instant) -> bool {
+        let Ok(mut state) = self.state.lock() else {
+            return false;
+        };
+        let (tokens, last) = *state;
+        // Never move time backwards: a racing earlier instant must not mint tokens later.
+        let now = now.max(last);
+        let refill = now.saturating_duration_since(last).as_secs_f64() * self.per_second;
+        let available = (tokens + refill).min(self.burst);
+        if available >= 1.0 {
+            *state = (available - 1.0, now);
+            true
+        } else {
+            *state = (available, now);
+            false
+        }
+    }
+}
+
+fn bounded(name: &str, default: u64, min: u64, max: u64) -> Result<u64> {
+    let value = match env::var(name) {
+        Ok(v) => v.parse::<u64>().map_err(|_| invalid())?,
+        Err(env::VarError::NotPresent) => default,
+        Err(_) => return Err(invalid()),
+    };
+    if value < min || value > max {
+        return Err(invalid());
+    }
+    Ok(value)
+}
+
+/// Return a connection to its pool unless the operation failed at the
+/// database layer (then the connection state is unknown and it is dropped).
+fn reusable<T>(result: &Result<T>) -> bool {
+    !matches!(result, Err(QAuthError::RevocationError(_)))
 }
 
 impl Service {
@@ -194,6 +259,12 @@ impl Service {
         let issuance_db = Zeroizing::new(setting("QAUTH_ISSUANCE_DATABASE_URL")?);
         let resource_db = Zeroizing::new(setting("QAUTH_RESOURCE_DATABASE_URL")?);
         let dev_no_tls = env::var("QAUTH_DEV_DB_NO_TLS").ok().as_deref() == Some("1");
+        let workers = bounded("QAUTH_MAX_BLOCKING", 16, 1, 256)? as usize;
+        let rps = bounded("QAUTH_RATE_LIMIT_RPS", 200, 1, 100_000)? as u32;
+        let burst = bounded("QAUTH_RATE_LIMIT_BURST", 400, 1, 1_000_000)? as u32;
+        let deadline =
+            Duration::from_millis(bounded("QAUTH_REQUEST_DEADLINE_MS", 15_000, 1_000, 60_000)?);
+        let idle_age = Duration::from_secs(bounded("QAUTH_DB_IDLE_SECONDS", 60, 1, 3600)?);
         Ok(Self {
             tenant,
             issuer,
@@ -204,27 +275,50 @@ impl Service {
             issuer_keys,
             encryption,
             adapter_keys,
-            issuance_db,
-            resource_db,
+            issuer_pool: ConnectionPool::new(issuance_db, dev_no_tls, workers, idle_age),
+            resource_pool: ConnectionPool::new(resource_db, dev_no_tls, workers, idle_age),
             policy,
-            dev_no_tls,
-            slots: Arc::new(Semaphore::new(16)),
+            slots: Arc::new(Semaphore::new(workers)),
+            limiter: RateLimiter::new(rps, burst),
+            deadline,
         })
     }
 
-    fn connect(&self, value: &str) -> Result<Client> {
-        qauth::postgres_state::connect_authoritative(value, self.dev_no_tls)
-    }
-
-    fn auth(&self) -> Result<AuthorizationService<'_>> {
-        AuthorizationService::new(
+    /// Run issuer-side work on a pooled issuance connection.
+    fn with_issuer<T>(
+        &self,
+        work: impl FnOnce(&AuthorizationService<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let auth = AuthorizationService::new(
             &self.tenant,
             &self.issuer,
             &self.token_endpoint,
             &self.issuer_keys,
             &self.encryption,
-            self.connect(&self.issuance_db)?,
-        )
+            self.issuer_pool.get()?,
+        )?;
+        let result = work(&auth);
+        if reusable(&result) {
+            if let Ok(client) = auth.into_client() {
+                self.issuer_pool.put(client);
+            }
+        }
+        result
+    }
+
+    /// Run resource-side checks on a pooled resource connection.
+    fn with_resource<T>(
+        &self,
+        work: impl FnOnce(&PostgresSecurityState) -> Result<T>,
+    ) -> Result<T> {
+        let state = PostgresSecurityState::new(self.resource_pool.get()?);
+        let result = work(&state);
+        if reusable(&result) {
+            if let Ok(client) = state.into_client() {
+                self.resource_pool.put(client);
+            }
+        }
+        result
     }
 }
 
@@ -237,6 +331,14 @@ fn response(status: StatusCode, value: Value) -> Response {
     r.headers_mut().insert(
         "x-content-type-options",
         HeaderValue::from_static("nosniff"),
+    );
+    r.headers_mut()
+        .insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    r.headers_mut()
+        .insert("x-frame-options", HeaderValue::from_static("DENY"));
+    r.headers_mut().insert(
+        "content-security-policy",
+        HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
     );
     r
 }
@@ -258,19 +360,38 @@ async fn blocking<F>(state: Arc<Service>, work: F) -> Response
 where
     F: FnOnce(&Service) -> Result<Value> + Send + 'static,
 {
+    if !state.limiter.try_acquire() {
+        let mut r = response(
+            StatusCode::TOO_MANY_REQUESTS,
+            json!({"error":"temporarily_unavailable"}),
+        );
+        r.headers_mut()
+            .insert("retry-after", HeaderValue::from_static("1"));
+        return r;
+    }
+    run_blocking(state, work).await
+}
+
+/// Bounded worker slot + deadline. The permit moves into the worker, so a
+/// job that outlives the deadline still counts against concurrency until it
+/// ends (its database statements are bounded by statement_timeout).
+async fn run_blocking<F>(state: Arc<Service>, work: F) -> Response
+where
+    F: FnOnce(&Service) -> Result<Value> + Send + 'static,
+{
     let permit = match state.slots.clone().try_acquire_owned() {
         Ok(p) => p,
         Err(_) => return response(StatusCode::SERVICE_UNAVAILABLE, json!({"error":"busy"})),
     };
-    match tokio::task::spawn_blocking(move || {
+    let deadline = state.deadline;
+    let job = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         work(&state)
-    })
-    .await
-    {
-        Ok(Ok(v)) => response(StatusCode::OK, v),
-        Ok(Err(e)) => error(e),
-        Err(_) => response(
+    });
+    match tokio::time::timeout(deadline, job).await {
+        Ok(Ok(Ok(v))) => response(StatusCode::OK, v),
+        Ok(Ok(Err(e))) => error(e),
+        Ok(Err(_)) | Err(_) => response(
             StatusCode::SERVICE_UNAVAILABLE,
             json!({"error":"temporarily_unavailable"}),
         ),
@@ -294,9 +415,9 @@ async fn code(
     }
     blocking(state, move |s| {
         let request: AssertionRequest = serde_json::from_slice(&body).map_err(|_| invalid())?;
-        let code =
-            s.auth()?
-                .issue_code_from_assertion(&request.assertion, &s.adapter, &s.adapter_keys)?;
+        let code = s.with_issuer(|auth| {
+            auth.issue_code_from_assertion(&request.assertion, &s.adapter, &s.adapter_keys)
+        })?;
         Ok(json!({"code":code.as_str(),"expires_in":60}))
     })
     .await
@@ -345,8 +466,7 @@ async fn token(
     }
     blocking(state, move |s| {
         let input: TokenRequest = serde_json::from_slice(&body).map_err(|_| invalid())?;
-        let auth = s.auth()?;
-        match input {
+        s.with_issuer(|auth| match input {
             TokenRequest::Code {
                 code,
                 verifier,
@@ -396,7 +516,7 @@ async fn token(
                 auth.logout(&request, &public_keys(&client)?, &proof)?;
                 Ok(json!({"revoked":true}))
             },
-        }
+        })
     })
     .await
 }
@@ -451,25 +571,27 @@ async fn resource(
             s.issuer.clone(),
             s.audience.clone(),
         );
-        let state = PostgresSecurityState::new(s.connect(&s.resource_db)?);
-        let gate = RequestValidator::new(&validator, &s.policy, &state, &s.tenant)?;
-        // Fixed server-owned route/action. Never accept a caller-selected policy context.
-        let mut context = EvaluationContext::default();
-        context.resource.path = "demo/resource".into();
-        context.request.action = "read".into();
-        let request = RequestInput {
-            method: "GET",
-            target: &s.resource_endpoint,
-            body: None,
-        };
-        gate.authorize(
-            token,
-            proof,
-            &client,
-            &request,
-            TrustedBindings::default(),
-            context,
-        )?;
+        s.with_resource(|state| {
+            let gate = RequestValidator::new(&validator, &s.policy, state, &s.tenant)?;
+            // Fixed server-owned route/action. Never accept a caller-selected policy context.
+            let mut context = EvaluationContext::default();
+            context.resource.path = "demo/resource".into();
+            context.request.action = "read".into();
+            let request = RequestInput {
+                method: "GET",
+                target: &s.resource_endpoint,
+                body: None,
+            };
+            gate.authorize(
+                token,
+                proof,
+                &client,
+                &request,
+                TrustedBindings::default(),
+                context,
+            )
+            .map(|_| ())
+        })?;
         Ok(json!({"authorized":true}))
     })
     .await
@@ -487,6 +609,69 @@ async fn metadata(State(s): State<Arc<Service>>) -> Response {
 }
 async fn health() -> Response {
     response(StatusCode::OK, json!({"status":"live"}))
+}
+
+/// Readiness: both runtime roles can reach the authoritative writer and the
+/// schema includes every migration this build relies on (0001-0007).
+/// Not rate limited, but uses a bounded worker slot.
+async fn ready(State(state): State<Arc<Service>>) -> Response {
+    const SCHEMA: &str = "SELECT to_regclass('qauth_security.audit_events') IS NOT NULL
+        AND to_regclass('qauth_security.retention_state') IS NOT NULL
+        AND to_regclass('qauth_security.identity_assertion_replays') IS NOT NULL
+        AND to_regclass('qauth_security.refresh_secrets') IS NOT NULL";
+    let unavailable = || QAuthError::RevocationError("not ready".into());
+    run_blocking(state, move |s| {
+        let check = |client: &mut postgres::Client| -> Result<()> {
+            let ok: bool = client
+                .query_one(SCHEMA, &[])
+                .and_then(|row| row.try_get(0))
+                .map_err(|_| unavailable())?;
+            if ok {
+                Ok(())
+            } else {
+                Err(unavailable())
+            }
+        };
+        for pool in [&s.issuer_pool, &s.resource_pool] {
+            let mut client = pool.get()?;
+            check(&mut client)?;
+            pool.put(client);
+        }
+        Ok(json!({"status":"ready"}))
+    })
+    .await
+}
+
+async fn not_found() -> Response {
+    response(StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+}
+
+async fn method_not_allowed() -> Response {
+    response(
+        StatusCode::METHOD_NOT_ALLOWED,
+        json!({"error":"method_not_allowed"}),
+    )
+}
+
+async fn shutdown_signal() {
+    let interrupt = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            },
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = interrupt => {},
+        _ = terminate => {},
+    }
 }
 
 #[tokio::main]
@@ -509,12 +694,18 @@ async fn main() {
         eprintln!("QAuth HTTP must bind loopback behind TLS");
         std::process::exit(1);
     }
+    // Keep one handle so the final drop (pooled synchronous clients) happens
+    // on a blocking thread after shutdown, not inside the async runtime.
+    let owned = state.clone();
     let app = Router::new()
         .route("/healthz", get(health))
+        .route("/readyz", get(ready))
         .route("/.well-known/qauth-configuration", get(metadata))
         .route("/v3/authorization-code", post(code))
         .route("/v3/token", post(token))
         .route("/v3/resource", get(resource))
+        .fallback(not_found)
+        .method_not_allowed_fallback(method_not_allowed)
         .layer(DefaultBodyLimit::max(65_536))
         .with_state(state);
     let listener = tokio::net::TcpListener::bind(addr)
@@ -523,8 +714,58 @@ async fn main() {
             eprintln!("QAuth listener unavailable");
             std::process::exit(1)
         });
-    if axum::serve(listener, app).await.is_err() {
+    // Stop accepting on SIGTERM/Ctrl-C and let in-flight requests finish.
+    if axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .is_err()
+    {
         eprintln!("QAuth service terminated");
         std::process::exit(1);
+    }
+    let _ = tokio::task::spawn_blocking(move || drop(owned)).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rate_limiter_allows_burst_then_refills() {
+        let limiter = RateLimiter::new(10, 3);
+        let t0 = Instant::now();
+        assert!(limiter.try_acquire_at(t0));
+        assert!(limiter.try_acquire_at(t0));
+        assert!(limiter.try_acquire_at(t0));
+        assert!(!limiter.try_acquire_at(t0));
+        // 10 tokens/s: one token after 100 ms, never more than the burst.
+        assert!(limiter.try_acquire_at(t0 + Duration::from_millis(110)));
+        assert!(!limiter.try_acquire_at(t0 + Duration::from_millis(120)));
+        let later = t0 + Duration::from_secs(60);
+        for _ in 0..3 {
+            assert!(limiter.try_acquire_at(later));
+        }
+        assert!(!limiter.try_acquire_at(later));
+    }
+
+    #[test]
+    fn rate_limiter_tolerates_clock_reordering() {
+        let limiter = RateLimiter::new(1, 1);
+        let t0 = Instant::now() + Duration::from_secs(5);
+        assert!(limiter.try_acquire_at(t0));
+        // An earlier instant (threads racing) must not mint tokens.
+        assert!(!limiter.try_acquire_at(t0 - Duration::from_secs(1)));
+        assert!(!limiter.try_acquire_at(t0));
+        assert!(limiter.try_acquire_at(t0 + Duration::from_millis(1001)));
+    }
+
+    #[test]
+    fn only_database_failures_discard_connections() {
+        assert!(reusable::<()>(&Ok(())));
+        assert!(reusable::<()>(&Err(QAuthError::InvalidProof)));
+        assert!(reusable::<()>(&Err(QAuthError::PolicyError("deny".into()))));
+        assert!(!reusable::<()>(&Err(QAuthError::RevocationError(
+            "db".into()
+        ))));
     }
 }

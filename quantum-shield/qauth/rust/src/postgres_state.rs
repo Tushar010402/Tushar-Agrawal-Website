@@ -189,6 +189,101 @@ impl PostgresSecurityState {
             client: Mutex::new(client),
         }
     }
+
+    /// Give the connection back, e.g. to a pool. Each check runs as one
+    /// autocommit statement, so no transaction is open afterwards.
+    pub fn into_client(self) -> Result<Client> {
+        self.client
+            .into_inner()
+            .map_err(|_| QAuthError::RevocationError("Security state unavailable".into()))
+    }
+}
+
+/// Bounded pool of connections to the authoritative writer, all opened with
+/// [`connect_authoritative`] for ONE database role. Use one pool per role.
+///
+/// Callers return a connection with [`ConnectionPool::put`] only when the
+/// last operation did not fail with a database error; anything else is
+/// dropped. Idle connections older than `max_idle_age` are closed instead of
+/// reused, so a server-side idle disconnect does not surface as a request
+/// failure. At most `max_idle` connections are kept.
+#[cfg(feature = "postgres-tls")]
+const POOL_PROBE_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The pool must be dropped on a blocking thread (not inside an async
+/// runtime): each synchronous `postgres::Client` owns a runtime of its own.
+#[cfg(feature = "postgres-tls")]
+pub struct ConnectionPool {
+    config: zeroize::Zeroizing<String>,
+    dev_loopback_no_tls: bool,
+    idle: Mutex<Vec<(Client, std::time::Instant)>>,
+    max_idle: usize,
+    max_idle_age: std::time::Duration,
+}
+
+#[cfg(feature = "postgres-tls")]
+impl ConnectionPool {
+    /// Create an empty pool; connections are opened on demand.
+    pub fn new(
+        config: zeroize::Zeroizing<String>,
+        dev_loopback_no_tls: bool,
+        max_idle: usize,
+        max_idle_age: std::time::Duration,
+    ) -> Self {
+        Self {
+            config,
+            dev_loopback_no_tls,
+            idle: Mutex::new(Vec::new()),
+            max_idle,
+            max_idle_age,
+        }
+    }
+
+    /// Reuse a fresh idle connection or open a new one.
+    pub fn get(&self) -> Result<Client> {
+        loop {
+            let candidate = self
+                .idle
+                .lock()
+                .map_err(|_| QAuthError::RevocationError("Database unavailable".into()))?
+                .pop();
+            match candidate {
+                Some((mut client, since))
+                    if !client.is_closed() && since.elapsed() <= self.max_idle_age =>
+                {
+                    // A database restart is only noticed on the next round trip.
+                    // Probe connections that sat idle; hot reuse pays nothing.
+                    if since.elapsed() > POOL_PROBE_AFTER
+                        && client.is_valid(std::time::Duration::from_secs(2)).is_err()
+                    {
+                        continue;
+                    }
+                    return Ok(client);
+                },
+                Some(_) => continue, // stale or closed: drop it and look again
+                None => return connect_authoritative(&self.config, self.dev_loopback_no_tls),
+            }
+        }
+    }
+
+    /// Return a healthy connection. Closed connections and overflow are dropped.
+    pub fn put(&self, client: Client) {
+        if client.is_closed() {
+            return;
+        }
+        if let Ok(mut idle) = self.idle.lock() {
+            let max_age = self.max_idle_age;
+            idle.retain(|(c, since)| !c.is_closed() && since.elapsed() <= max_age);
+            if idle.len() < self.max_idle {
+                idle.push((client, std::time::Instant::now()));
+            }
+        }
+    }
+
+    /// Connections currently idle in the pool.
+    pub fn idle_len(&self) -> usize {
+        self.idle.lock().map(|v| v.len()).unwrap_or(0)
+    }
 }
 
 impl RequestSecurityState for PostgresSecurityState {
