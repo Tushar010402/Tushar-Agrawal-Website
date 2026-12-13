@@ -116,6 +116,16 @@ name = "qauth-http"
 path = "src/bin/qauth-http.rs"
 required-features = ["http-service"]
 
+[[bin]]
+name = "qauth-client-v3"
+path = "src/bin/qauth-client-v3.rs"
+required-features = ["postgres-state"]
+
+[[bin]]
+name = "qauth-dev-tools"
+path = "src/bin/qauth-dev-tools.rs"
+required-features = ["postgres-state"]
+
 [profile.release]
 opt-level = 3
 lto = true

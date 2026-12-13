@@ -1,3 +1,5 @@
+> **Experimental hardening branch:** the legacy protocol/SDK descriptions below are historical. See [production roadmap](PRODUCTION-ARCHITECTURE-ROADMAP.md), [HTTP reference service](spec/EXPERIMENTAL-HTTP-SERVICE.md) and [v3 client interoperability](spec/EXPERIMENTAL-V3-CLIENT-SDK.md). No release, compatibility, successful build or security certification is claimed. Do not use legacy SDK tokens as a fallback.
+
 # QuantumAuth (QAuth)
 
 **Next-generation authentication and authorization protocol designed to replace OAuth 2.0 and JWT with post-quantum cryptographic security.**

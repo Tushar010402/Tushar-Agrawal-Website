@@ -1,3 +1,5 @@
+> **Experimental v3 development branch:** legacy examples below are historical and do not implement the new hybrid request/session protocol. Do not use them as a v3 fallback or advertise them as production-ready. Use the shared native client described in [V3 client interoperability](../../spec/EXPERIMENTAL-V3-CLIENT-SDK.md).
+
 # @quantumshield/qauth
 
 [![npm version](https://badge.fury.io/js/%40quantumshield%2Fqauth.svg)](https://badge.fury.io/js/%40quantumshield%2Fqauth)

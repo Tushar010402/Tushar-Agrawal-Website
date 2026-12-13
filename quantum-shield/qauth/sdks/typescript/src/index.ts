@@ -607,3 +607,6 @@ export function isInitialized(): boolean {
 
 // Re-export utilities
 export { toBytes, bytesToHex, hexToBytes };
+
+// Experimental v3 native client; legacy APIs above remain incompatible.
+export { NativeClient } from './v3';
