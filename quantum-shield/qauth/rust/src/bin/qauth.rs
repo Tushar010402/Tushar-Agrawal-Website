@@ -321,7 +321,7 @@ OPTIONS:
     for (key, value) in claims {
         // Try to parse as JSON, otherwise treat as string
         let json_value: serde_json::Value =
-            serde_json::from_str(&value).unwrap_or_else(|_| serde_json::Value::String(value));
+            serde_json::from_str(&value).unwrap_or(serde_json::Value::String(value));
         builder = builder.claim(&key, json_value);
     }
 
@@ -503,7 +503,7 @@ OPTIONS:
     println!("Token Header:");
     println!("  Version: {}", token.header.version);
     println!("  Type: {:?}", token.header.token_type);
-    println!("  Key ID: {}", hex::encode(&token.header.key_id));
+    println!("  Key ID: {}", hex::encode(token.header.key_id));
     println!("  Timestamp: {}", token.header.timestamp);
     println!("\nToken Size: {} bytes", token_bytes.len());
 
@@ -607,7 +607,7 @@ In production, you would reuse the same keypair across requests.
     eprintln!("\nProof created:");
     eprintln!("  Method: {}", method);
     eprintln!("  URI: {}", uri);
-    eprintln!("  Client Public Key: {}", hex::encode(&public_key));
+    eprintln!("  Client Public Key: {}", hex::encode(public_key));
     eprintln!("  Proof Size: {} bytes", proof_string.len());
 
     Ok(())

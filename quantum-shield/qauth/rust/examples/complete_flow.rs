@@ -12,8 +12,8 @@ use qauth::{
     crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys},
     policy::{Effect, EvaluationContext, PolicyEngine},
     proof::{ProofGenerator, ProofValidator},
-    revocation::{InMemoryRevocationStore, RevocationChecker, RevocationReason},
-    token::{QToken, QTokenBuilder, QTokenValidator},
+    revocation::{InMemoryRevocationStore, RevocationChecker},
+    token::{QToken, QTokenBuilder},
 };
 use std::sync::Arc;
 
@@ -42,10 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("2. Client: Generating ephemeral keypair for proof of possession...");
 
     let (proof_generator, client_public_key) = ProofGenerator::generate();
-    println!(
-        "   - Client public key: {}",
-        hex::encode(&client_public_key)
-    );
+    println!("   - Client public key: {}", hex::encode(client_public_key));
     println!();
 
     // =========================================
@@ -161,7 +158,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let revocation_checker = RevocationChecker::new(revocation_store);
 
     let is_revoked = revocation_checker.is_revoked(&payload.rid)?;
-    println!("   - Revocation ID: {}", hex::encode(&payload.rid));
+    println!("   - Revocation ID: {}", hex::encode(payload.rid));
     println!("   - Is revoked: {}", is_revoked);
     println!();
 

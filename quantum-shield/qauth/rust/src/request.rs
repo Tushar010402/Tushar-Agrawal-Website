@@ -21,7 +21,7 @@ const PROOF_MAX_AGE_MS: u64 = 60_000;
 const MAX_METHOD_BYTES: usize = 32;
 const MAX_TARGET_BYTES: usize = 8192;
 const PROOF_BYTES: usize = 1 + 8 + 16 + DUAL_SIGNATURE_SIZE;
-const PROOF_ENCODED_MAX: usize = (PROOF_BYTES * 4 + 2) / 3;
+const PROOF_ENCODED_MAX: usize = (PROOF_BYTES * 4).div_ceil(3);
 
 /// Request data captured at the trusted HTTP enforcement boundary.
 /// The target is the exact HTTPS scheme, authority, path and query; the

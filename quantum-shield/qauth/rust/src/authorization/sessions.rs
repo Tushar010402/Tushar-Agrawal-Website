@@ -44,7 +44,7 @@ fn refresh_digest(secret: &str) -> Result<[u8; 32]> {
 
 fn new_refresh() -> Result<(Zeroizing<String>, [u8; 32])> {
     let raw = secret32()?;
-    let encoded = Zeroizing::new(URL_SAFE_NO_PAD.encode(&*raw));
+    let encoded = Zeroizing::new(URL_SAFE_NO_PAD.encode(*raw));
     let digest = refresh_digest(&encoded)?;
     Ok((encoded, digest))
 }
@@ -89,6 +89,8 @@ pub fn create_session_proof(
     Ok(HybridRequestProof::create(client, operation.purpose(), &input)?.encode())
 }
 
+// One column per argument keeps the SQL binding auditable against migration 0003.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn insert_initial_session(
     tx: &mut Transaction<'_>,
     tenant: &str,

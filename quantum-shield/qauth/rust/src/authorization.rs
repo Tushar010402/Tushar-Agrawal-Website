@@ -91,7 +91,7 @@ fn decode_32(value: &str) -> Result<Zeroizing<Vec<u8>>> {
 /// Generate a high-entropy PKCE verifier (43 unpadded base64url characters).
 pub fn generate_pkce_verifier() -> Result<Zeroizing<String>> {
     let bytes = secret32()?;
-    Ok(Zeroizing::new(URL_SAFE_NO_PAD.encode(&*bytes)))
+    Ok(Zeroizing::new(URL_SAFE_NO_PAD.encode(*bytes)))
 }
 
 /// Compute the mandatory RFC 7636 S256 challenge. No plain challenge support.
@@ -280,7 +280,7 @@ impl<'a> AuthorizationService<'a> {
         }
         let challenge = decode_32(verified.code_challenge)?;
         let random = secret32()?;
-        let code = Zeroizing::new(URL_SAFE_NO_PAD.encode(&*random));
+        let code = Zeroizing::new(URL_SAFE_NO_PAD.encode(*random));
         let digest = code_digest(&code)?;
         let mut db = self.db.lock().map_err(|_| denied())?;
         let mut tx = db.transaction().map_err(database_error)?;

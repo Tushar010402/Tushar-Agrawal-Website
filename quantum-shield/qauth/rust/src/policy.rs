@@ -3,7 +3,7 @@
 //! Implements the QAuth Policy Language (QPL) as specified in QAUTH-POLICY.md
 
 use crate::error::{QAuthError, Result};
-use chrono::{DateTime, Datelike, NaiveTime, Timelike, Utc, Weekday};
+use chrono::{DateTime, Datelike, NaiveTime, Utc, Weekday};
 use glob_match::glob_match;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -14,7 +14,9 @@ use std::str::FromStr;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effect {
+    /// Grant access when the rule matches (overridden by any matching deny).
     Allow,
+    /// Refuse access when the rule matches; takes precedence over allow.
     Deny,
 }
 
@@ -231,25 +233,55 @@ pub struct RelationshipCondition {
 #[serde(untagged, deny_unknown_fields)]
 pub enum CustomCondition {
     /// Equality check
-    Eq { eq: serde_json::Value },
+    Eq {
+        /// Expected value.
+        eq: serde_json::Value,
+    },
     /// Non-equality check
-    Ne { ne: serde_json::Value },
+    Ne {
+        /// Value that must not match.
+        ne: serde_json::Value,
+    },
     /// Greater than
-    Gt { gt: serde_json::Value },
+    Gt {
+        /// Exclusive lower bound.
+        gt: serde_json::Value,
+    },
     /// Greater than or equal
-    Gte { gte: serde_json::Value },
+    Gte {
+        /// Inclusive lower bound.
+        gte: serde_json::Value,
+    },
     /// Less than
-    Lt { lt: serde_json::Value },
+    Lt {
+        /// Exclusive upper bound.
+        lt: serde_json::Value,
+    },
     /// Less than or equal
-    Lte { lte: serde_json::Value },
+    Lte {
+        /// Inclusive upper bound.
+        lte: serde_json::Value,
+    },
     /// In array
-    In { r#in: Vec<serde_json::Value> },
+    In {
+        /// Allowed values.
+        r#in: Vec<serde_json::Value>,
+    },
     /// Not in array
-    NotIn { not_in: Vec<serde_json::Value> },
+    NotIn {
+        /// Forbidden values.
+        not_in: Vec<serde_json::Value>,
+    },
     /// String contains
-    Contains { contains: String },
+    Contains {
+        /// Required substring.
+        contains: String,
+    },
     /// Regex match
-    Matches { matches: String },
+    Matches {
+        /// Regular expression the value must match.
+        matches: String,
+    },
 }
 
 /// Audit configuration

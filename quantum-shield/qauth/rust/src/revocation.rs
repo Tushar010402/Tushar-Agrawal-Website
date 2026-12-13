@@ -2,10 +2,10 @@
 //!
 //! Implements built-in revocation with caching and bloom filter support.
 
-use crate::error::{ErrorCode, QAuthError, Result};
+use crate::error::{QAuthError, Result};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 /// Default cache TTL in seconds
@@ -216,7 +216,7 @@ impl RevocationBloomFilter {
         let size_bits = Self::optimal_size(expected_items, false_positive_rate);
         let num_hashes = Self::optimal_hashes(size_bits, expected_items);
 
-        let num_u64s = (size_bits + 63) / 64;
+        let num_u64s = size_bits.div_ceil(64);
 
         Self {
             bits: vec![0u64; num_u64s],
@@ -288,7 +288,7 @@ impl RevocationBloomFilter {
 
         let num_hashes = u32::from_be_bytes(bytes[0..4].try_into().unwrap()) as usize;
         let size_bits = u32::from_be_bytes(bytes[4..8].try_into().unwrap()) as usize;
-        let num_u64s = (size_bits + 63) / 64;
+        let num_u64s = size_bits.div_ceil(64);
 
         if bytes.len() < 8 + num_u64s * 8 {
             return Err(QAuthError::InvalidInput(
@@ -373,7 +373,7 @@ impl RevocationStore for InMemoryRevocationStore {
         Ok(())
     }
 
-    fn revoke_subject(&self, subject_id: &[u8], reason: RevocationReason) -> Result<()> {
+    fn revoke_subject(&self, subject_id: &[u8], _reason: RevocationReason) -> Result<()> {
         let mut subject_revocations = self.subject_revocations.write().unwrap();
         subject_revocations.insert(subject_id.to_vec(), Utc::now());
         Ok(())
@@ -404,7 +404,7 @@ impl RevocationChecker {
             store,
             cache: RevocationCache::new(),
             bloom_filter: RwLock::new(None),
-            bloom_filter_updated: RwLock::new(DateTime::UNIX_EPOCH.into()),
+            bloom_filter_updated: RwLock::new(DateTime::UNIX_EPOCH),
         }
     }
 
@@ -414,7 +414,7 @@ impl RevocationChecker {
             store,
             cache: RevocationCache::with_ttl(ttl_seconds),
             bloom_filter: RwLock::new(None),
-            bloom_filter_updated: RwLock::new(DateTime::UNIX_EPOCH.into()),
+            bloom_filter_updated: RwLock::new(DateTime::UNIX_EPOCH),
         }
     }
 
@@ -557,16 +557,13 @@ mod tests {
         let mut filter = RevocationBloomFilter::new(1000, 0.01);
 
         let id1: [u8; 16] = rand::random();
-        let id2: [u8; 16] = rand::random();
 
         // Add id1
         filter.add(&id1);
 
-        // id1 should be found
+        // id1 should be found. Absence is not asserted for other IDs because
+        // bloom filters permit false positives.
         assert!(filter.might_contain(&id1));
-
-        // id2 likely not found (with very high probability)
-        // Note: false positives are possible, so we don't assert !might_contain
     }
 
     #[test]
@@ -632,6 +629,8 @@ mod tests {
         // New token (issued after revocation) would not be affected
         let new_token_iat = Utc::now() + Duration::seconds(1);
         let new_revocation_id: [u8; 16] = rand::random();
-        // Note: In a real scenario, we'd need to wait or mock time
+        assert!(!checker
+            .is_token_revoked(&new_revocation_id, subject_id, new_token_iat)
+            .unwrap());
     }
 }

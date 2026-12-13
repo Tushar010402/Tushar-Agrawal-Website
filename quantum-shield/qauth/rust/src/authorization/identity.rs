@@ -95,7 +95,7 @@ pub fn sign_identity_assertion(
 }
 
 fn verify_assertion(encoded: &str, keys: &IssuerVerifyingKeys) -> Result<IdentityAssertion> {
-    if encoded.len() > (MAX_PAYLOAD * 4 + 2) / 3 + (DUAL_SIGNATURE_SIZE * 4 + 2) / 3 + 1 {
+    if encoded.len() > (MAX_PAYLOAD * 4).div_ceil(3) + (DUAL_SIGNATURE_SIZE * 4).div_ceil(3) + 1 {
         return Err(denied());
     }
     let (body, sig) = encoded.split_once('.').ok_or_else(denied)?;

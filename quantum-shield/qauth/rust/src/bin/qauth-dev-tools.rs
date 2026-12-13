@@ -32,7 +32,7 @@ fn encode(keys: &IssuerSigningKeys) -> KeyFile {
     KeyFile {
         ed25519: URL_SAFE_NO_PAD.encode(keys.ed25519.public_key_bytes()),
         mldsa65: URL_SAFE_NO_PAD.encode(keys.mldsa.public_key_bytes()),
-        ed25519_secret: URL_SAFE_NO_PAD.encode(&*ed),
+        ed25519_secret: URL_SAFE_NO_PAD.encode(*ed),
         mldsa65_secret: URL_SAFE_NO_PAD.encode(&*pq),
     }
 }
@@ -66,7 +66,7 @@ fn init(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     }
     let encryption = EncryptionKey::generate();
     let raw = Zeroizing::new(encryption.to_bytes());
-    let encoded = Zeroizing::new(URL_SAFE_NO_PAD.encode(&*raw));
+    let encoded = Zeroizing::new(URL_SAFE_NO_PAD.encode(*raw));
     write(&dir.join("encryption.key"), encoded.as_bytes())?;
     Ok(())
 }

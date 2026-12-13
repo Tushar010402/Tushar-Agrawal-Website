@@ -8,7 +8,7 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
 };
 use ed25519_dalek::{
-    Signature as Ed25519Signature, Signer, SigningKey as Ed25519SigningKey, Verifier,
+    Signature as Ed25519Signature, Signer, SigningKey as Ed25519SigningKey,
     VerifyingKey as Ed25519VerifyingKey,
 };
 use pqcrypto_mldsa::mldsa65::{
@@ -17,20 +17,26 @@ use pqcrypto_mldsa::mldsa65::{
 };
 use pqcrypto_traits::sign::{DetachedSignature, PublicKey, SecretKey};
 use sha2::{Digest, Sha256};
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::ZeroizeOnDrop;
 
-/// Size constants
+/// Ed25519 signature length in bytes.
 pub const ED25519_SIGNATURE_SIZE: usize = 64;
-pub const MLDSA_SIGNATURE_SIZE: usize = 3309; // FIPS 204 ML-DSA-65 signature size
+/// FIPS 204 ML-DSA-65 signature length in bytes.
+pub const MLDSA_SIGNATURE_SIZE: usize = 3309;
 /// ML-DSA-65 encoded public-key length.
 pub const MLDSA_PUBLIC_KEY_SIZE: usize = 1952;
 /// ML-DSA-65 encoded secret-key length.
 pub const MLDSA_SECRET_KEY_SIZE: usize = 4032;
 const HYBRID_KEY_ID_DOMAIN: &[u8] = b"QAuth/Ed25519-ML-DSA-65/key-id/v3\0";
+/// Concatenated Ed25519 + ML-DSA-65 signature length in bytes.
 pub const DUAL_SIGNATURE_SIZE: usize = ED25519_SIGNATURE_SIZE + MLDSA_SIGNATURE_SIZE;
+/// XChaCha20-Poly1305 nonce length in bytes.
 pub const XCHACHA20_NONCE_SIZE: usize = 24;
+/// Poly1305 authentication tag length in bytes.
 pub const XCHACHA20_TAG_SIZE: usize = 16;
+/// Symmetric key length in bytes.
 pub const KEY_SIZE: usize = 32;
+/// Hybrid key identifier length in bytes (SHA-256 output).
 pub const KEY_ID_SIZE: usize = 32;
 
 /// Ed25519 signing key pair
@@ -128,7 +134,9 @@ impl MlDsaKeyPair {
 
 /// Combined issuer signing keys for dual signatures
 pub struct IssuerSigningKeys {
+    /// Classical Ed25519 signing key pair.
     pub ed25519: Ed25519KeyPair,
+    /// Post-quantum ML-DSA-65 signing key pair.
     pub mldsa: MlDsaKeyPair,
 }
 
@@ -188,7 +196,9 @@ impl IssuerSigningKeys {
 
 /// Combined public keys for verification
 pub struct IssuerVerifyingKeys {
+    /// Classical Ed25519 verifying key.
     pub ed25519: Ed25519VerifyingKey,
+    /// Post-quantum ML-DSA-65 verifying key.
     pub mldsa: MlDsaPublicKey,
 }
 
@@ -234,7 +244,9 @@ impl IssuerVerifyingKeys {
 /// Dual signature (Ed25519 + ML-DSA-65)
 #[derive(Clone)]
 pub struct DualSignature {
+    /// Ed25519 signature over the transcript.
     pub ed25519: [u8; ED25519_SIGNATURE_SIZE],
+    /// ML-DSA-65 signature over the same transcript.
     pub mldsa: Vec<u8>,
 }
 
@@ -328,7 +340,9 @@ impl EncryptionKey {
 
 /// Encrypted data with nonce
 pub struct EncryptedData {
+    /// Random XChaCha20 nonce, unique per encryption.
     pub nonce: [u8; XCHACHA20_NONCE_SIZE],
+    /// Ciphertext followed by the Poly1305 tag.
     pub ciphertext: Vec<u8>,
 }
 
@@ -382,6 +396,7 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ed25519_dalek::Verifier;
 
     #[test]
     fn test_ed25519_sign_verify() {

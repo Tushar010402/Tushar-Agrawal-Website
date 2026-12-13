@@ -404,7 +404,7 @@ fn bench_token_sizes(c: &mut Criterion) {
 
                     for i in 0..n {
                         builder = builder.claim(
-                            &format!("claim_{}", i),
+                            format!("claim_{}", i),
                             serde_json::json!(format!("value_{}", i)),
                         );
                     }

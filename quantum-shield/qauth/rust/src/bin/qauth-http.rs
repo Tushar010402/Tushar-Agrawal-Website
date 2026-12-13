@@ -46,7 +46,7 @@ fn invalid() -> QAuthError {
 }
 
 fn decode_exact(s: &str, n: usize) -> Result<Zeroizing<Vec<u8>>> {
-    if s.len() != (n * 4 + 2) / 3 {
+    if s.len() != (n * 4).div_ceil(3) {
         return Err(invalid());
     }
     let bytes = Zeroizing::new(URL_SAFE_NO_PAD.decode(s).map_err(|_| invalid())?);

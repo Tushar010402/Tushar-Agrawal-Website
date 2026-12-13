@@ -52,7 +52,10 @@ impl ErrorCode {
 pub enum QAuthError {
     /// Token validation error with code
     #[error("Token validation failed: {code:?}")]
-    TokenValidation { code: ErrorCode },
+    TokenValidation {
+        /// Machine-readable reason.
+        code: ErrorCode,
+    },
 
     /// Cryptographic operation failed
     #[error("Cryptographic operation failed")]

@@ -8,7 +8,7 @@ use crate::crypto::{
 };
 use crate::error::{ErrorCode, QAuthError, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use chrono::{DateTime, Duration, Utc};
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -24,7 +24,7 @@ const AEAD_OVERHEAD: usize =
     crate::crypto::XCHACHA20_NONCE_SIZE + crate::crypto::XCHACHA20_TAG_SIZE;
 const MAX_TOKEN_SIZE: usize =
     HEADER_SIZE + 2 + MAX_ENCRYPTED_PAYLOAD_SIZE + DUAL_SIGNATURE_SIZE + PROOF_BINDING_SIZE;
-const MAX_ENCODED_TOKEN_SIZE: usize = (MAX_TOKEN_SIZE * 4 + 2) / 3;
+const MAX_ENCODED_TOKEN_SIZE: usize = (MAX_TOKEN_SIZE * 4).div_ceil(3);
 
 /// Header size in bytes (fixed)
 pub const HEADER_SIZE: usize = 42;
@@ -640,8 +640,11 @@ impl QTokenBuilder {
 
 /// Token validation result
 pub struct ValidatedToken {
+    /// Authenticated token header.
     pub header: QTokenHeader,
+    /// Decrypted, validated claims.
     pub payload: QTokenPayload,
+    /// Client key binding the request proof must match.
     pub binding: ProofBinding,
 }
 
