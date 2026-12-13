@@ -52,7 +52,8 @@ All items below are **committed source, not runtime-qualified implementations**.
 | Code issuance/exchange | rust/src/authorization.rs; migration 0002 | Registered app/redirect/key, S256, proof, atomic code/grant/token creation |
 | Refresh/logout | rust/src/authorization/sessions.rs; migration 0003 | Opaque rotating refresh secrets, reuse detection, grant logout and registration withdrawal |
 | Identity handoff | rust/src/authorization/identity.rs; migration 0004 | Pinned signed adapter assertion; no real human-authentication provider implementation |
-| DB role boundary | migration 0005; deploy/roles.sql | Restricted issuer/resource roles, row-lock marker and irreversible revocation flags |
+| DB role boundary | migration 0005; deploy/roles.sql | Restricted issuer/resource/retention roles, row-lock marker and irreversible revocation flags |
+| Bounded retention | migration 0006; postgres_state::purge_expired_state; src/bin/qauth-retention.rs; tests/postgres_retention.rs | Watermark-guarded purge of expired nonces/assertions/codes/tokens/expired grants; dev-run passing (2026-12-14) |
 | HTTP reference server | rust/src/bin/qauth-http.rs | Loopback, fixed resource route, bounded worker concurrency, TLS edge design |
 | Shared native client | rust/src/bin/qauth-client-v3.rs | Local framed IPC, independent ephemeral keypair, proof generation |
 | Fixture tooling | rust/src/bin/qauth-dev-tools.rs | Test-only key generation and synthetic assertion signing; never deploy |
@@ -110,7 +111,7 @@ Latest implementation snapshot b87acf7d039d:
 
 **First compile and development-time runs** on the owner's development Mac (x86_64, macOS, rustc 1.93.0, Go 1.25.1, Node 24.3.0, Python 3.14.6, local PostgreSQL 14.18, no Docker). These are development feedback runs, **not** formal qualification: Postgres 14 instead of the harness's 16, and a socket/loopback throwaway cluster instead of the Docker container. The formal `deploy/mac-validation.sh` run remains owner-initiated.
 
-| Check (from quantum-shield/qauth) | Result at 09f9baf |
+| Check (from quantum-shield/qauth) | Result at 09f9baf (stage 1 additions noted in ledger) |
 |---|---|
 | `cargo check --all-targets --features http-service` | Failed once (E0277, adapter_id `[u8;32]` not ToSql); fixed in f16d214; now passes |
 | `cargo check --lib --no-default-features`, `--bins --features postgres-state` | Pass |
@@ -148,6 +149,8 @@ Mark only with evidence. Distinguish a source-complete candidate from a qualifie
 
 - [ ] Review existing SQL 0001–0005 and roles.sql; add stronger tests for owner/issuer/resource privilege isolation, row locks, transactional application/client/key revoke and no-reactivation constraints. Verify concurrent refresh, revoke versus resource, duplicate code/assertion/proof, timeout, rollback, lost response and uncertain commit behavior. Test logout behavior, absolute/idle expiry, expired/consumed refresh, wrong client and restart. No stale-state failover or silent acceptance.
 - [ ] Design and implement bounded proof nonce, identity assertion, code and refresh retention with conservative clock-rollback and restore safeguards. Never remove records still required for replay or reuse detection. Add durable audit/outbox, recovery/runbooks and safe database writer/readiness rules. Add secure connection pooling and worker supervision.
+  - [x] 2026-12-14 Bounded retention with deletion watermark, clock step-back refusal, EXECUTE-only retention role, `qauth-retention` operator binary, retention/restore runbook (spec/POSTGRES-SECURITY-STATE.md). Development-run evidence only.
+  - [ ] Durable audit/outbox, automated restore fencing, readiness rules, connection pooling and worker supervision remain open.
 - [ ] Complete versioned tenant policy lifecycle/admin and trusted attribute/relationship sources. Strictly reject unsupported rule semantics; no ignored security conditions. Ensure policy changes and revocation semantics apply to live grants according to documented policy. Define and test safe rollback.
 
 ### P1 — SDK and operational development
@@ -235,6 +238,7 @@ Every Claude Code session must:
 | 2026-12-14 | ec3073c | Cargo.lock tracked; stable-only rustfmt.toml; wasm-feature lints fixed |
 | 2026-12-14 | 09f9baf | Python/Go/TS SDKs pass their CI lint/type/test gates; CI fmt scoped to crate; CI TS job no longer masks failures with `\|\| true` |
 | 2026-12-14 | local dev runs at 09f9baf | Unit, Postgres integration and the HTTP smoke fixture (Python/Go/TS) pass. Development evidence only (PG14, no Docker); formal qualification still pending |
+| 2026-12-14 | stage 1: bounded retention (see git log) | Migration 0006, purge API, qauth-retention bin, `postgres-tls` feature (shared TLS connect moved out of qauth-http), retention role in roles.sql, harness + CI run the new retention test. Dev runs: retention test pass (mutation of the watermark trigger caught), state test pass, HTTP smoke pass via Python and Go with 0006 applied |
 
 **Owner action needed:** clear the GitHub billing lock so Actions can run; until then CI gives no signal.
 
