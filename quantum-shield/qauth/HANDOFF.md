@@ -1,13 +1,40 @@
 # QAuth — master engineering handoff
 
 **Owner:** Tushar Agrawal  
-**Updated:** 2026-12-14  
+**Updated:** 2026-12-14 (stage 11)  
 **Repository:** https://github.com/Tushar010402/Tushar-Agrawal-Website  
 **Development branch:** qauth/security-hardening-20261213  
 **Draft PR:** https://github.com/Tushar010402/Tushar-Agrawal-Website/pull/1  
 **Master baseline:** cc27ccec0b68bcb74b68e7cbd22f3583ff0e2225  
 **Implementation snapshot:** b87acf7d039d1bfbf31aa51c222402796f11d984  
 **Snapshot count:** 18 commits ahead of master, 45 changed files. Subsequent handoff/development commits will change these counts.
+
+## 0. Status at a glance (2026-12-14)
+
+**Development candidate, source-complete for the planned scope. Not qualified. Not released.** Stages 1–11 (ledger, §9) delivered:
+- bounded retention;
+- operator control plane and audit;
+- HTTP hardening;
+- the canonical v3 spec and published vectors;
+- the provider-independent OIDC adapter (Keycloak reference);
+- versioned policies;
+- issuer key lifecycle;
+- SDK contract, persistent client identity and packaging;
+- audit chain, monitoring, disaster recovery and deployment templates;
+- verification infrastructure;
+- legacy fencing and release documents.
+
+Everything was executed in development runs on the owner's Mac (PostgreSQL 14, no Docker) except what §6 marks as not run.
+
+**Blocked on the owner or external dependencies:**
+1. **GitHub billing lock:** CI never starts.
+2. **Formal Mac qualification:** `deploy/mac-validation.sh`, including the Keycloak stage. Needs Docker and about 8 GB of free disk.
+3. **KMS/HSM provider choice:** for the key wrapper.
+4. **ML-DSA provider decision:** pqcrypto-mldsa cannot run ACVP keyGen/sigGen vectors.
+5. **Independent cryptographic review.**
+6. **Approval to merge, deploy or publish.** `scripts/release.sh` refuses to run.
+
+**Open engineering items that need infrastructure or decisions** (listed under §6): cargo-fuzz campaigns (nightly), HTTP load test with p95/p99 against OAuth/OIDC+DPoP/mTLS, restore drill, os-keychain backend execution, OIDC back-channel logout, multiple providers per adapter, per-audience encryption keys, hardware-backed client keys, wheels/FFI packaging, signed provenance/SPDX, template validation (nginx/systemd/promtool).
 
 ## 1. Mission and owner instructions
 
@@ -157,6 +184,8 @@ Mark only with evidence. Distinguish a source-complete candidate from a qualifie
   - [x] 2026-12-14 Cargo.lock tracked. Published vectors adopted and passing in development: NIST ACVP ML-DSA-65 sigVer external/pure (15/15, upstream commit pinned in tests/vectors), RFC 8032 Ed25519 TEST 1, draft-irtf-cfrg-xchacha-03 A.3.1 (+ tamper/AAD rejection), RFC 7636 PKCE, key-ID derivation.
   - [ ] Open, owner decision: pqcrypto-mldsa 0.1.2 has no seeded keygen or deterministic signing, so ACVP ML-DSA keyGen/sigGen cannot run. Options: keep provider and accept sigVer-only evidence, or evaluate a provider with those APIs (e.g. RustCrypto ml-dsa) after review. MSRV, platform matrix, zeroization review open.
 - [ ] Audit unified gate, mandatory issuance binding, policy evidence (including missing deny-condition evidence), token lifetime and key/version separation. Review all low-level/legacy APIs, WASM and examples; fence unsupported authorization paths. Add negative tests and deterministic conformance vectors.
+  - [x] 2026-12-14 Legacy v1 request proof, in-memory revocation, WASM bindings, demo CLI, example and legacy benchmark gated behind the default-off `legacy-v1` feature (default builds cannot reach a non-v3 authorization path; CI --all-features still builds/tests them); legacy Go package marked Deprecated; SDK READMEs already warn. Negative tests: property tests (stage 10), published vectors (stage 4). Key/version separation: key sets per header key ID (stage 7); token lifetime 600 s with verification overlap (stage 7).
+  - [ ] Open: independent review of the unified gate and policy evidence semantics (reviewer, not code).
 
 ### P0 — real identity and trust boundaries
 
@@ -275,6 +304,7 @@ Every Claude Code session must:
 | 2026-12-14 | ec3073c | Cargo.lock tracked; stable-only rustfmt.toml; wasm-feature lints fixed |
 | 2026-12-14 | 09f9baf | Python/Go/TS SDKs pass their CI lint/type/test gates; CI fmt scoped to crate; CI TS job no longer masks failures with `\|\| true` |
 | 2026-12-14 | local dev runs at 09f9baf | Unit, Postgres integration and the HTTP smoke fixture (Python/Go/TS) pass. Development evidence only (PG14, no Docker); formal qualification still pending |
+| 2026-12-14 | stage 11: legacy fencing + release documents (see git log) | legacy-v1 feature gate (proof, revocation, WASM, CLI, example, legacy bench), Go legacy package Deprecated, release.sh guard, SECURITY.md, spec/RELEASE-AND-MIGRATION.md (gates G1–G10), QUALIFICATION-EVIDENCE-TEMPLATE.md, MAC-DEVELOPMENT-HANDOVER.md rewritten for the current harness. Dev runs: clippy clean for default, oidc-adapter and all features; full regression and flows pass |
 | 2026-12-14 | stage 10: verification infrastructure (see git log) | property_v3 (11 tests), postgres_concurrency (passes 10/10), v3 fuzz targets (cargo check on stable), v3 bench run in release profile (numbers in spec/BENCHMARKS.md); harness + CI run the race test |
 | 2026-12-14 | stage 9: audit chain, monitoring, DR, deployment templates (see git log) | Migration 0011, auditor role, restore fence, observer + metrics listener in both services, production templates, RUNBOOK. Dev runs: 7 DB tests (incl. audit/fence with tamper and truncation detection), 76 lib + 4 bin + 5 vector tests, HTTP smoke (Python with metrics scrape: no secrets in logs/metrics, /metrics 404 on public listener), Go, OIDC, end-of-run audit chain intact. Fixed: qauth-admin audit commands rejected empty input |
 | 2026-12-14 | stage 8: SDK contract, persistent client identity, packaging (see git log) | client_identity module + engine wiring, wrapper hardening and tests in 3 SDKs, package-native.sh run and verified, mac_smoke persistent identity. Dev runs: Python 38 / Go (race) / TS 32 SDK tests, HTTP smoke via Python (rotation, persistent identity, policy), Go, TS, OIDC flow pass |
@@ -288,4 +318,4 @@ Every Claude Code session must:
 
 **Owner action needed:** clear the GitHub billing lock so Actions can run; until then CI gives no signal.
 
-**Next action:** follow section 6, focusing on canonical v3 specification, real verified identity/registration integration and security-critical state/operational gaps. Reuse existing Mac harness. Do not assume source or verification completion. Update this handoff after every work session. When the owner starts Mac testing, follow section 7, fix real failures and retain reproducible evidence.
+**Next action (owner):** clear the billing lock; free disk and start Docker; run `QAUTH_RUN_DISPOSABLE_FIXTURE=1 [QAUTH_RUN_KEYCLOAK_FIXTURE=1] bash deploy/mac-validation.sh` from a fresh checkout and record results in `QUALIFICATION-EVIDENCE-TEMPLATE.md`; decide KMS/HSM and ML-DSA provider questions. **Next action (any agent):** fix whatever the formal run finds, then the open §6 items that need no owner decision (load-test tool, cargo-fuzz on nightly, restore drill in staging), updating this ledger each time.
