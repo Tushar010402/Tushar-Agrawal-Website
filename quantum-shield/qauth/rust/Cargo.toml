@@ -134,6 +134,11 @@ path = "src/bin/qauth-oidc-adapter.rs"
 required-features = ["oidc-adapter"]
 
 [[bin]]
+name = "qauth-keys"
+path = "src/bin/qauth-keys.rs"
+required-features = ["postgres-tls"]
+
+[[bin]]
 name = "qauth-admin"
 path = "src/bin/qauth-admin.rs"
 required-features = ["postgres-tls"]

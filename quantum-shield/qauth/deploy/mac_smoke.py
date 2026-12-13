@@ -4,6 +4,7 @@ No real user or external IdP is used. Plain HTTP is restricted to the local
 test service. The proof target is the configured logical HTTPS endpoint.
 """
 from __future__ import annotations
+import base64
 import json
 import os
 from pathlib import Path
@@ -173,6 +174,48 @@ def main() -> None:
         assert request("/v3/token",logout)["revoked"] is True
         resource(new["access_token"],expected=401)
         request("/v3/token",session("refresh",new["refresh_token"]),expected=401)
+        if os.environ.get("QAUTH_FIXTURE_ROTATE") == "1":
+            # Issuer key rotation and compromise through the sealed keystore.
+            keys_bin = os.environ["QAUTH_FIXTURE_KEYS_BIN"]
+            wait = float(os.environ.get("QAUTH_FIXTURE_KEY_WAIT", "2.5"))
+
+            def keys(*args):
+                done = subprocess.run([keys_bin, *args], stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL, check=False)
+                reply = json.loads(done.stdout or b"{}")
+                assert done.returncode == 0 and reply.get("ok") is True, "qauth-keys " + args[0]
+                return reply
+
+            def header_key(token):
+                raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+                return raw[2:34].hex()
+
+            def published():
+                meta = request("/.well-known/qauth-configuration")
+                return {k["key_id"] for k in meta["keys"]}, meta["key_id"]
+
+            before = login()
+            old_key = header_key(before["access_token"])
+            assert published()[1] == old_key
+            new_key = keys("generate")["key"]["key_id"]
+            time.sleep(wait)
+            after = login()
+            assert header_key(after["access_token"]) == new_key, "new tokens use the new key"
+            ids, current = published()
+            assert current == new_key and {old_key, new_key} <= ids
+            resource(before["access_token"])  # overlap: old tokens still verify
+            resource(after["access_token"])
+            refreshed = request("/v3/token", session("refresh", before["refresh_token"]))
+            assert header_key(refreshed["access_token"]) == new_key
+            keys("retire", old_key, "--compromised")
+            time.sleep(wait)
+            resource(refreshed["access_token"])
+            ids, current = published()
+            assert old_key not in ids and current == new_key
+            # A token signed with the compromised key no longer verifies.
+            old_only = client.call("resource_headers", token=before["access_token"], method="GET",
+                                   target=RESOURCE)
+            request("/v3/resource", headers=old_only, expected=401)
         if os.environ.get("QAUTH_FIXTURE_POLICY_DB") == "1":
             # Live policy lifecycle: tighten, observe 403, roll back, observe 200.
             current = [p for p in admin_ok("list-policies")["policies"]
@@ -199,6 +242,7 @@ def main() -> None:
             admin_ok("withdraw", kind="application", application_id=APP)
             resource(third["access_token"],expected=401)
         print("PASS: signed handoff, code exchange, resource proof/replay, rotation, reuse revocation and logout" +
+              (", key rotation/compromise" if os.environ.get("QAUTH_FIXTURE_ROTATE") == "1" else "") +
               (", live policy tighten/rollback" if os.environ.get("QAUTH_FIXTURE_POLICY_DB") == "1" else "") +
               (", application withdrawal" if os.environ.get("QAUTH_FIXTURE_WITHDRAW_APP") == "1" else ""))
 

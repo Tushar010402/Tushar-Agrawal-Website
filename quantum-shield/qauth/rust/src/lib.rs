@@ -84,6 +84,7 @@ pub mod error;
 #[cfg(feature = "http-service")]
 pub mod http_support;
 pub mod keyfile;
+pub mod keystore;
 #[cfg(feature = "oidc-adapter")]
 pub mod oidc;
 pub mod policy;

@@ -38,7 +38,7 @@ cargo --version | tee -a "$report/toolchain.txt"
 # Never suppress a failed build/test. Do not mutate the checkout during validation.
 cargo test --lib --features http-service 2>&1 | tee "$report/core.txt"
 cargo build --features oidc-adapter --bin qauth-http --bin qauth-client-v3 --bin qauth-dev-tools \
-  --bin qauth-admin --bin qauth-retention --bin qauth-oidc-adapter 2>&1 | tee "$report/build.txt"
+  --bin qauth-admin --bin qauth-retention --bin qauth-oidc-adapter --bin qauth-keys 2>&1 | tee "$report/build.txt"
 
 db_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 docker run --rm -d --name "$container" -p 127.0.0.1::5432 \
@@ -71,6 +71,10 @@ docker exec "$container" createdb -U postgres qauth_policy_test
 export QAUTH_POLICY_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_policy_test sslmode=disable"
 cargo test --features postgres-state --test postgres_policy -- --ignored 2>&1 | tee "$report/policy.txt"
 unset QAUTH_POLICY_TEST_DATABASE_URL
+docker exec "$container" createdb -U postgres qauth_keys_test
+export QAUTH_KEYS_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_keys_test sslmode=disable"
+cargo test --features postgres-state --test postgres_keys -- --ignored 2>&1 | tee "$report/keys.txt"
+unset QAUTH_KEYS_TEST_DATABASE_URL
 
 # Separate, fresh HTTP fixture database; no integration-test state reused.
 docker exec "$container" createdb -U postgres qauth_http_test
@@ -137,6 +141,14 @@ admin("activate-policy", policy_ref=doc["id"], version=pub["version"],
       document_sha256=pub["document_sha256"])
 PYPOLICY
 export QAUTH_POLICY_SOURCE=database QAUTH_POLICY_REFRESH_SECONDS=1 QAUTH_POLICY_MAX_STALE_SECONDS=5
+# Issuer keys from a sealed keystore (KEK file, audited registry).
+export QAUTH_KEYSTORE_DIR="$fixture/keystore"
+mkdir -m 700 "$QAUTH_KEYSTORE_DIR"
+export QAUTH_FIXTURE_KEYS_BIN="$root/rust/target/debug/qauth-keys"
+"$QAUTH_FIXTURE_KEYS_BIN" init-kek "$fixture/keystore.kek" >/dev/null
+export QAUTH_KEYSTORE_KEK_FILE="$fixture/keystore.kek" QAUTH_KEYSTORE_RELOAD_SECONDS=1
+"$QAUTH_FIXTURE_KEYS_BIN" generate >/dev/null
+unset QAUTH_SIGNING_KEY_FILE QAUTH_ENCRYPTION_KEY_FILE
 export QAUTH_FIXTURE_POLICY_DB=1
 export QAUTH_FIXTURE_HTTP_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
 export QAUTH_BIND="127.0.0.1:$QAUTH_FIXTURE_HTTP_PORT"
@@ -157,7 +169,7 @@ PY
 # Use exactly the same HTTP fixture with all three SDK transports.
 export QAUTH_NATIVE_ENGINE="$QAUTH_FIXTURE_CLIENT"
 export QAUTH_FIXTURE_WITHDRAW_APP=0
-python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-python.txt"
+QAUTH_FIXTURE_ROTATE=1 python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-python.txt"
 
 (
   cd "$root/sdks/go"

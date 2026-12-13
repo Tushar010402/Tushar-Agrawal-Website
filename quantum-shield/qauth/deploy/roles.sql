@@ -1,4 +1,4 @@
--- Apply with schema owner AFTER migrations 0001-0009.
+-- Apply with schema owner AFTER migrations 0001-0010.
 -- The database administrator must create qauth_issuer_runtime,
 -- qauth_resource_runtime, qauth_retention_runtime, qauth_admin_runtime and
 -- qauth_adapter_runtime as distinct NOLOGIN, NOSUPERUSER group roles.
@@ -47,7 +47,9 @@ GRANT EXECUTE ON FUNCTION
     qauth_security.admin_publish_policy(text,text,text,text,text),
     qauth_security.admin_activate_policy(text,text,text,integer,bytea),
     qauth_security.admin_list_policies(text,text),
-    qauth_security.admin_get_policy(text,text,text,integer)
+    qauth_security.admin_get_policy(text,text,text,integer),
+    qauth_security.admin_record_issuer_key(text,text,text,text,text,bigint,bigint,bigint,bigint,boolean),
+    qauth_security.admin_list_issuer_keys(text,text)
     TO qauth_admin_runtime;
 -- Resource services read only the active policy versions (migration 0009).
 GRANT EXECUTE ON FUNCTION qauth_security.active_policies(text,text) TO qauth_resource_runtime;

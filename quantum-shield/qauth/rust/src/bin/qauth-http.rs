@@ -10,7 +10,7 @@ use axum::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use qauth::authorization::{AuthorizationService, CodeExchange, IssuedAccessToken, SessionRequest};
-use qauth::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys};
+use qauth::crypto::{EncryptionKey, IssuerVerifyingKeys};
 use qauth::error::{QAuthError, Result};
 use qauth::http_support::{
     bounded, method_not_allowed, not_found, response, shutdown_signal, RateLimiter,
@@ -18,10 +18,12 @@ use qauth::http_support::{
 use qauth::keyfile::{
     decode_exact, load_public_keys, load_signing_keys, parse_public_keys, read_private,
 };
+use qauth::keystore::{KeySet, KeyWindow, Keyring, SoftwareKek};
 use qauth::policy::{EvaluationContext, Policy, PolicyEngine};
 use qauth::policy_store::{load_active_policies, PolicyStore};
 use qauth::postgres_state::{ConnectionPool, PostgresSecurityState};
 use qauth::request::{RequestInput, RequestValidator, TrustedBindings};
+use qauth::token::QToken;
 use qauth::token::QTokenValidator;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -77,6 +79,58 @@ enum PolicySource {
     Database(PolicyStore),
 }
 
+/// Issuer key material: one keyring for both configurations. Legacy single
+/// key files form a one-set ring without expiry; a sealed keystore directory
+/// is reloaded periodically so rotations and retirements take effect without
+/// a restart.
+struct Keys {
+    ring: std::sync::RwLock<Arc<Keyring>>,
+    store: Option<(String, SoftwareKek)>,
+    reload: Duration,
+    last_reload: std::sync::Mutex<Instant>,
+}
+
+impl Keys {
+    fn ring(&self) -> Result<Arc<Keyring>> {
+        self.ring
+            .read()
+            .map(|r| r.clone())
+            .map_err(|_| QAuthError::RevocationError("keyring unavailable".into()))
+    }
+
+    /// Reload a keystore directory; keeps the current ring on failure.
+    fn reload(&self) -> bool {
+        let Some((dir, kek)) = &self.store else {
+            return true;
+        };
+        match Keyring::load_dir(dir, kek) {
+            Ok(ring) => {
+                if let Ok(mut r) = self.ring.write() {
+                    *r = Arc::new(ring);
+                }
+                if let Ok(mut t) = self.last_reload.lock() {
+                    *t = Instant::now();
+                }
+                true
+            },
+            Err(_) => {
+                eprintln!("QAuth keystore reload failed; keeping the previous keyring");
+                false
+            },
+        }
+    }
+
+    /// Ready only while keystore reloads keep succeeding.
+    fn healthy(&self) -> bool {
+        self.store.is_none()
+            || self
+                .last_reload
+                .lock()
+                .map(|t| t.elapsed() <= self.reload * 3)
+                .unwrap_or(false)
+    }
+}
+
 struct Service {
     tenant: String,
     issuer: String,
@@ -84,8 +138,7 @@ struct Service {
     resource_endpoint: String,
     audience: String,
     adapter: String,
-    issuer_keys: IssuerSigningKeys,
-    encryption: EncryptionKey,
+    keys: Keys,
     adapter_keys: IssuerVerifyingKeys,
     issuer_pool: ConnectionPool,
     resource_pool: ConnectionPool,
@@ -125,18 +178,60 @@ impl Service {
         {
             return Err(invalid());
         }
-        let issuer_keys = load_signing_keys(&setting("QAUTH_SIGNING_KEY_FILE")?)?;
-        let enc = read_private(&setting("QAUTH_ENCRYPTION_KEY_FILE")?, 128)?;
-        let raw = std::str::from_utf8(&enc).map_err(|_| invalid())?.trim();
-        let encryption_bytes = decode_exact(raw, 32)?;
-        let encryption = EncryptionKey::from_bytes(
-            encryption_bytes
-                .as_slice()
-                .try_into()
-                .map_err(|_| invalid())?,
-        );
+        let keys = match (
+            env::var("QAUTH_KEYSTORE_DIR").ok(),
+            env::var("QAUTH_KEYSTORE_KEK_FILE").ok(),
+        ) {
+            (Some(dir), Some(kek)) => {
+                let kek = SoftwareKek::from_file(&kek)?;
+                let ring = Keyring::load_dir(&dir, &kek)?;
+                Keys {
+                    ring: std::sync::RwLock::new(Arc::new(ring)),
+                    store: Some((dir, kek)),
+                    reload: Duration::from_secs(bounded(
+                        "QAUTH_KEYSTORE_RELOAD_SECONDS",
+                        30,
+                        1,
+                        3600,
+                    )?),
+                    last_reload: std::sync::Mutex::new(Instant::now()),
+                }
+            },
+            (None, None) => {
+                let signing = load_signing_keys(&setting("QAUTH_SIGNING_KEY_FILE")?)?;
+                let enc = read_private(&setting("QAUTH_ENCRYPTION_KEY_FILE")?, 128)?;
+                let raw = std::str::from_utf8(&enc).map_err(|_| invalid())?.trim();
+                let bytes = decode_exact(raw, 32)?;
+                let encryption =
+                    EncryptionKey::from_bytes(bytes.as_slice().try_into().map_err(|_| invalid())?);
+                let window = KeyWindow {
+                    key_id: hex::encode(signing.key_id()),
+                    created_at: 0,
+                    not_before: 0,
+                    sign_until: i64::MAX / 2,
+                    verify_until: i64::MAX / 2 + 3600,
+                };
+                Keys {
+                    ring: std::sync::RwLock::new(Arc::new(Keyring::new(vec![KeySet {
+                        window,
+                        signing,
+                        encryption,
+                    }])?)),
+                    store: None,
+                    reload: Duration::from_secs(3600),
+                    last_reload: std::sync::Mutex::new(Instant::now()),
+                }
+            },
+            _ => return Err(invalid()),
+        };
         let adapter_keys = load_public_keys(&setting("QAUTH_ADAPTER_PUBLIC_KEY_FILE")?)?;
-        if adapter_keys.key_id() == issuer_keys.key_id() {
+        let now = chrono::Utc::now().timestamp();
+        if keys
+            .ring()?
+            .published(now)
+            .iter()
+            .any(|k| k.signing.key_id() == adapter_keys.key_id())
+        {
             return Err(invalid());
         }
         let policy = match env::var("QAUTH_POLICY_SOURCE").ok().as_deref() {
@@ -180,8 +275,7 @@ impl Service {
             resource_endpoint,
             audience,
             adapter,
-            issuer_keys,
-            encryption,
+            keys,
             adapter_keys,
             issuer_pool: ConnectionPool::new(issuance_db, dev_no_tls, workers, idle_age),
             resource_pool: ConnectionPool::new(resource_db, dev_no_tls, workers, idle_age),
@@ -197,12 +291,15 @@ impl Service {
         &self,
         work: impl FnOnce(&AuthorizationService<'_>) -> Result<T>,
     ) -> Result<T> {
+        // The newest key set inside its signing window; none => fail closed.
+        let ring = self.keys.ring()?;
+        let set = ring.signing(chrono::Utc::now().timestamp())?;
         let auth = AuthorizationService::new(
             &self.tenant,
             &self.issuer,
             &self.token_endpoint,
-            &self.issuer_keys,
-            &self.encryption,
+            &set.signing,
+            &set.encryption,
             self.issuer_pool.get()?,
         )?;
         let result = work(&auth);
@@ -448,13 +545,15 @@ async fn resource(
             ed25519: header(&headers, "x-qauth-ed25519", 43)?.to_owned(),
             mldsa65: header(&headers, "x-qauth-mldsa65", 4096)?.to_owned(),
         })?;
-        let issuer = IssuerVerifyingKeys::from_bytes(
-            &s.issuer_keys.ed25519.public_key_bytes(),
-            &s.issuer_keys.mldsa.public_key_bytes(),
-        )?;
+        // The key set named in the token header, if it may still verify.
+        let ring = s.keys.ring()?;
+        let named = QToken::decode(token)?.header.key_id;
+        let set = ring
+            .verifying(&named, chrono::Utc::now().timestamp())
+            .ok_or_else(invalid)?;
         let validator = QTokenValidator::new(
-            issuer,
-            EncryptionKey::from_bytes(s.encryption.to_bytes()),
+            set.verifying()?,
+            EncryptionKey::from_bytes(set.encryption.to_bytes()),
             s.issuer.clone(),
             s.audience.clone(),
         );
@@ -501,13 +600,34 @@ async fn resource(
 }
 
 async fn metadata(State(s): State<Arc<Service>>) -> Response {
+    let now = chrono::Utc::now().timestamp();
+    let Ok(ring) = s.keys.ring() else {
+        return response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            json!({"error":"temporarily_unavailable"}),
+        );
+    };
+    // Public verification keys only, with lifecycle status and windows.
+    let keys: Vec<Value> = ring
+        .published(now)
+        .iter()
+        .map(|k| {
+            json!({"key_id": k.window.key_id, "status": k.window.status(now),
+                "not_before": k.window.not_before, "sign_until": k.window.sign_until,
+                "verify_until": k.window.verify_until,
+                "ed25519": URL_SAFE_NO_PAD.encode(k.signing.ed25519.public_key_bytes()),
+                "mldsa65": URL_SAFE_NO_PAD.encode(k.signing.mldsa.public_key_bytes())})
+        })
+        .collect();
+    let current = ring.signing(now).ok();
     response(
         StatusCode::OK,
         json!({"profile":"qauth-v3-experimental","issuer":s.issuer,
         "token_endpoint":s.token_endpoint,"resource_endpoint":s.resource_endpoint,
-        "key_id":hex::encode(s.issuer_keys.key_id()),
-        "ed25519":URL_SAFE_NO_PAD.encode(s.issuer_keys.ed25519.public_key_bytes()),
-        "mldsa65":URL_SAFE_NO_PAD.encode(s.issuer_keys.mldsa.public_key_bytes())}),
+        "key_id": current.map(|k| k.window.key_id.clone()),
+        "ed25519": current.map(|k| URL_SAFE_NO_PAD.encode(k.signing.ed25519.public_key_bytes())),
+        "mldsa65": current.map(|k| URL_SAFE_NO_PAD.encode(k.signing.mldsa.public_key_bytes())),
+        "keys": keys}),
     )
 }
 async fn health() -> Response {
@@ -535,6 +655,14 @@ async fn ready(State(state): State<Arc<Service>>) -> Response {
                 Err(unavailable())
             }
         };
+        if !s.keys.healthy()
+            || s.keys
+                .ring()?
+                .signing(chrono::Utc::now().timestamp())
+                .is_err()
+        {
+            return Err(unavailable());
+        }
         for pool in [&s.issuer_pool, &s.resource_pool] {
             let mut client = pool.get()?;
             check(&mut client)?;
@@ -568,6 +696,17 @@ async fn main() {
     // Keep one handle so the final drop (pooled synchronous clients) happens
     // on a blocking thread after shutdown, not inside the async runtime.
     let owned = state.clone();
+    if state.keys.store.is_some() {
+        let keys_state = state.clone();
+        tokio::spawn(async move {
+            let every = keys_state.keys.reload;
+            loop {
+                tokio::time::sleep(every).await;
+                let s = keys_state.clone();
+                let _ = tokio::task::spawn_blocking(move || s.keys.reload()).await;
+            }
+        });
+    }
     let app = Router::new()
         .route("/healthz", get(health))
         .route("/readyz", get(ready))
