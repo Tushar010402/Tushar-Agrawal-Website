@@ -3,10 +3,9 @@
 //! Provides JavaScript/TypeScript bindings for QAuth functionality.
 
 use crate::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys};
-use crate::error::QAuthError;
 use crate::policy::{Effect, EvaluationContext, PolicyEngine};
 use crate::proof::{ProofGenerator, ProofOfPossession, ProofValidator};
-use crate::token::{QToken, QTokenBuilder, TokenType};
+use crate::token::{QToken, QTokenBuilder};
 use wasm_bindgen::prelude::*;
 
 /// Initialize panic hook for better error messages
@@ -324,8 +323,8 @@ impl WasmTokenValidator {
             "exp": payload.exp,
             "iat": payload.iat,
             "nbf": payload.nbf,
-            "jti": hex::encode(&payload.jti),
-            "rid": hex::encode(&payload.rid),
+            "jti": hex::encode(payload.jti),
+            "rid": hex::encode(payload.rid),
             "pol": payload.pol,
             "cst": payload.cst,
         });
