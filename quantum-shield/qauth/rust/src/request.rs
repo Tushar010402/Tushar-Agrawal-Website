@@ -149,16 +149,22 @@ pub struct SecurityCheck<'a> {
     pub issuer: &'a str,
     /// Verified subject.
     pub subject: &'a [u8],
+    /// Verified grant identifier (32 lowercase hexadecimal characters).
+    pub grant_id: &'a str,
     /// Verified token revocation ID.
     pub revocation_id: &'a [u8; 16],
     /// Verified token issuance timestamp (seconds).
     pub issued_at: i64,
+    /// Verified token not-before timestamp (seconds).
+    pub not_before: i64,
     /// Verified token expiration timestamp (seconds).
     pub token_expires_at: i64,
     /// Hybrid client key ID.
     pub client_id: [u8; 32],
     /// Signed proof nonce.
     pub nonce: [u8; 16],
+    /// Signed proof timestamp in milliseconds.
+    pub proof_timestamp_ms: u64,
     /// Last allowed proof acceptance instant (milliseconds, inclusive).
     pub proof_expires_at_ms: u64,
 }
@@ -236,6 +242,9 @@ impl<'a> RequestValidator<'a> {
         if payload.cst.get("tenant").and_then(|v| v.as_str()) != Some(self.tenant) {
             return Err(QAuthError::InvalidProof);
         }
+        let grant_id = payload.cst.get("grant").and_then(|v| v.as_str())
+            .filter(|v| v.len() == 32 && v.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+            .ok_or(QAuthError::InvalidProof)?;
         let client_id = client.key_id();
         if token.binding.device_key != [0u8; 32] && bindings.device_key.is_none() {
             return Err(QAuthError::InvalidProof);
@@ -276,11 +285,14 @@ impl<'a> RequestValidator<'a> {
             tenant: self.tenant,
             issuer: &payload.iss,
             subject: &payload.sub,
+            grant_id,
             revocation_id: &payload.rid,
             issued_at: payload.iat,
+            not_before: payload.nbf,
             token_expires_at: payload.exp,
             client_id,
             nonce: proof.nonce,
+            proof_timestamp_ms: proof.timestamp,
             proof_expires_at_ms: expires,
         };
         if now_ms()?.abs_diff(proof.timestamp) > PROOF_MAX_AGE_MS
@@ -329,6 +341,7 @@ mod tests {
             .audience("https://api.example.com")
             .policy_ref("urn:qauth:policy:test")
             .claim("tenant", serde_json::json!("tenant-a"))
+            .claim("grant", serde_json::json!("0123456789abcdef0123456789abcdef"))
             .hybrid_client(&client_public)
             .build(&issuer, &enc).unwrap().encode();
         let tokens = QTokenValidator::new(

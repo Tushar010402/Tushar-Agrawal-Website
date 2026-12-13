@@ -2,7 +2,7 @@
 name = "quantum-qauth"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.70"
+rust-version = "1.85"
 authors = ["Tushar Agrawal <tusharagrawal0104@gmail.com>"]
 description = "Post-quantum authentication protocol replacing OAuth 2.0 and JWT with ML-DSA signatures"
 license = "MIT"
@@ -21,6 +21,7 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = ["std"]
 std = []
+postgres-state = ["dep:postgres"]
 wasm = ["wasm-bindgen", "js-sys", "console_error_panic_hook"]
 
 [dependencies]
@@ -84,6 +85,9 @@ glob-match = "0.2"
 wasm-bindgen = { version = "0.2", optional = true }
 js-sys = { version = "0.3", optional = true }
 console_error_panic_hook = { version = "0.1", optional = true }
+
+# Native authoritative security state adapter (caller supplies TLS-authenticated connection).
+postgres = { version = "=0.19.14", optional = true }
 
 # Async runtime for revocation checks (optional)
 tokio = { version = "1.35", features = ["rt", "time"], optional = true }
