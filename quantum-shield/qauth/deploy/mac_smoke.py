@@ -173,12 +173,33 @@ def main() -> None:
         assert request("/v3/token",logout)["revoked"] is True
         resource(new["access_token"],expected=401)
         request("/v3/token",session("refresh",new["refresh_token"]),expected=401)
+        if os.environ.get("QAUTH_FIXTURE_POLICY_DB") == "1":
+            # Live policy lifecycle: tighten, observe 403, roll back, observe 200.
+            current = [p for p in admin_ok("list-policies")["policies"]
+                       if p["policy_ref"] == POLICY and p["active"]]
+            assert len(current) == 1, "one active fixture policy"
+            deny_doc = {"id": POLICY, "version": "fixture-deny", "issuer": ISSUER,
+                        "rules": [{"effect": "deny", "resources": ["demo/resource"],
+                                   "actions": ["read"]}]}
+            deny = admin_ok("publish-policy", policy_ref=POLICY, document=deny_doc)
+            assert deny["active"] is False
+            live = login()
+            resource(live["access_token"])
+            admin_ok("activate-policy", policy_ref=POLICY, version=deny["version"],
+                     document_sha256=deny["document_sha256"])
+            time.sleep(float(os.environ.get("QAUTH_FIXTURE_POLICY_WAIT", "2.5")))
+            resource(live["access_token"], expected=403)
+            admin_ok("activate-policy", policy_ref=POLICY, version=current[0]["version"],
+                     document_sha256=current[0]["document_sha256"])
+            time.sleep(float(os.environ.get("QAUTH_FIXTURE_POLICY_WAIT", "2.5")))
+            resource(live["access_token"])
         if os.environ.get("QAUTH_FIXTURE_WITHDRAW_APP") == "1":
             third=login()
             resource(third["access_token"])
             admin_ok("withdraw", kind="application", application_id=APP)
             resource(third["access_token"],expected=401)
         print("PASS: signed handoff, code exchange, resource proof/replay, rotation, reuse revocation and logout" +
+              (", live policy tighten/rollback" if os.environ.get("QAUTH_FIXTURE_POLICY_DB") == "1" else "") +
               (", application withdrawal" if os.environ.get("QAUTH_FIXTURE_WITHDRAW_APP") == "1" else ""))
 
 

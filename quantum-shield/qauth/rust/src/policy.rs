@@ -455,6 +455,98 @@ impl EvaluationResult {
     }
 }
 
+/// Largest accepted policy document (bytes of JSON).
+pub const MAX_POLICY_BYTES: usize = 262_144;
+
+impl Policy {
+    /// Parse a policy document and statically refuse every construct the
+    /// engine would reject (or could not honour) at evaluation time, so a
+    /// published policy can never fail open or fail only on live traffic.
+    /// `policy_ref` and `issuer` are the registration the document is
+    /// published under; the document must name exactly those.
+    pub fn parse_validated(json: &str, policy_ref: &str, issuer: &str) -> Result<Self> {
+        let bad = |m: &str| QAuthError::PolicyError(m.to_owned());
+        if json.len() > MAX_POLICY_BYTES {
+            return Err(bad("policy document too large"));
+        }
+        let policy: Policy = serde_json::from_str(json).map_err(|e| bad(&e.to_string()))?;
+        if policy.id != policy_ref || policy.issuer != issuer {
+            return Err(bad("policy id or issuer does not match its registration"));
+        }
+        if policy.version.is_empty() || policy.version.len() > 64 {
+            return Err(bad("policy version label must be 1-64 characters"));
+        }
+        if policy.extends.is_some()
+            || policy.defaults.effect != Effect::Deny
+            || !policy.defaults.require_explicit_allow
+        {
+            return Err(bad("unsupported policy defaults or inheritance"));
+        }
+        if let (Some(from), Some(until)) = (policy.valid_from, policy.valid_until) {
+            if until <= from {
+                return Err(bad("empty validity window"));
+            }
+        }
+        if policy.rules.is_empty() {
+            return Err(bad("policy has no rules"));
+        }
+        let probe: IpAddr = IpAddr::from([127, 0, 0, 1]);
+        for rule in &policy.rules {
+            if rule.resources.is_empty() || rule.actions.is_empty() {
+                return Err(bad("rule without resources or actions"));
+            }
+            let c = &rule.conditions;
+            if let Some(t) = &c.time {
+                if t.not_holidays || t.timezone.as_deref().is_some_and(|tz| tz != "UTC") {
+                    return Err(bad("unsupported holiday or timezone condition"));
+                }
+                for hm in [&t.after, &t.before].into_iter().flatten() {
+                    NaiveTime::parse_from_str(hm, "%H:%M").map_err(|_| bad("invalid time"))?;
+                }
+                const DAYS: [&str; 7] = [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday",
+                ];
+                if let Some(days) = &t.days {
+                    if days.is_empty()
+                        || days
+                            .iter()
+                            .any(|d| !DAYS.contains(&d.to_lowercase().as_str()))
+                    {
+                        return Err(bad("invalid day name"));
+                    }
+                }
+            }
+            if let Some(ip) = &c.ip {
+                for range in ip.allow_ranges.iter().chain(&ip.deny_ranges) {
+                    PolicyEngine::ip_in_range(&probe, range)?;
+                }
+            }
+            if let Some(r) = &c.relationship {
+                if !r.of_resource || r.subject_is != "owner" {
+                    return Err(bad("unsupported relationship"));
+                }
+            }
+            if let Some(m) = &c.mfa {
+                if m.max_age_minutes.is_some_and(|v| v <= 0) {
+                    return Err(bad("invalid MFA age"));
+                }
+            }
+            for cond in c.custom.values() {
+                if let CustomCondition::Matches { matches } = cond {
+                    regex::Regex::new(matches).map_err(|_| bad("invalid regular expression"))?;
+                }
+            }
+        }
+        Ok(policy)
+    }
+}
+
 /// Policy engine
 pub struct PolicyEngine {
     /// Loaded policies
@@ -957,6 +1049,116 @@ impl Default for PolicyEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const REF: &str = "urn:qauth:t:read";
+    const ISS: &str = "https://qauth.example.test/";
+
+    fn doc(rule_extra: &str, top_extra: &str) -> String {
+        format!(
+            r#"{{"id":"{REF}","version":"v1","issuer":"{ISS}"{top_extra},
+               "rules":[{{"effect":"allow","resources":["demo/*"],"actions":["read"]{rule_extra}}}]}}"#
+        )
+    }
+
+    #[test]
+    fn publication_validator_accepts_supported_policies() {
+        assert!(Policy::parse_validated(&doc("", ""), REF, ISS).is_ok());
+        let fixture = include_str!("../../deploy/fixture-policy.json");
+        assert!(Policy::parse_validated(
+            fixture,
+            "urn:qauth:mac-fixture:resource",
+            "https://qauth.example.test/"
+        )
+        .is_ok());
+        let rich = doc(
+            r#","conditions":{"time":{"after":"08:00","before":"18:00","days":["Monday"],"timezone":"UTC"},
+               "ip":{"allow_ranges":["10.0.0.0/8","2001:db8::/32"]},
+               "relationship":{"subject_is":"owner","of_resource":true},
+               "custom":{"dept":{"matches":"^eng-[a-z]+$"}}}"#,
+            "",
+        );
+        assert!(Policy::parse_validated(&rich, REF, ISS).is_ok());
+    }
+
+    #[test]
+    fn publication_validator_refuses_unsupported_or_ambiguous_policies() {
+        let refuse = |json: String, why: &str| {
+            assert!(Policy::parse_validated(&json, REF, ISS).is_err(), "{why}");
+        };
+        refuse(doc("", r#","extends":"urn:other""#), "inheritance");
+        refuse(
+            doc("", r#","defaults":{"effect":"allow"}"#),
+            "default allow",
+        );
+        refuse(
+            doc("", r#","defaults":{"require_explicit_allow":false}"#),
+            "implicit allow",
+        );
+        refuse(doc("", r#","unknown":1"#), "unknown field");
+        refuse(
+            doc(r#","conditions":{"time":{"timezone":"Asia/Kolkata"}}"#, ""),
+            "timezone",
+        );
+        refuse(
+            doc(r#","conditions":{"time":{"not_holidays":true}}"#, ""),
+            "holidays",
+        );
+        refuse(
+            doc(r#","conditions":{"time":{"after":"25:00"}}"#, ""),
+            "bad time",
+        );
+        refuse(
+            doc(r#","conditions":{"time":{"days":["funday"]}}"#, ""),
+            "bad day",
+        );
+        refuse(
+            doc(
+                r#","conditions":{"ip":{"allow_ranges":["10.0.0.0/33"]}}"#,
+                "",
+            ),
+            "bad CIDR",
+        );
+        refuse(
+            doc(
+                r#","conditions":{"relationship":{"subject_is":"manager","of_resource":true}}"#,
+                "",
+            ),
+            "relationship",
+        );
+        refuse(
+            doc(r#","conditions":{"custom":{"x":{"matches":"("}}}"#, ""),
+            "bad regex",
+        );
+        refuse(
+            doc(r#","conditions":{"mfa":{"max_age_minutes":0}}"#, ""),
+            "mfa age",
+        );
+        refuse(
+            doc(
+                "",
+                r#","valid_from":"2026-01-02T00:00:00Z","valid_until":"2026-01-01T00:00:00Z""#,
+            ),
+            "window",
+        );
+        refuse(doc("", "").replace(REF, "urn:qauth:t:other"), "id mismatch");
+        refuse(
+            doc("", "").replace(ISS, "https://evil.example/"),
+            "issuer mismatch",
+        );
+        refuse(
+            doc("", "").replace(r#""resources":["demo/*"]"#, r#""resources":[]"#),
+            "no resources",
+        );
+        refuse(
+            format!(r#"{{"id":"{REF}","version":"v1","issuer":"{ISS}","rules":[]}}"#),
+            "no rules",
+        );
+        refuse(
+            doc("", "").replace(r#""version":"v1""#, r#""version":"""#),
+            "empty version",
+        );
+        refuse(" ".repeat(MAX_POLICY_BYTES + 1), "too large");
+    }
 
     fn create_test_policy() -> Policy {
         serde_json::from_str(

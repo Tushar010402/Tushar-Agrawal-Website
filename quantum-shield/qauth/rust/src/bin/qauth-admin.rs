@@ -7,6 +7,10 @@
 //! | `create-scope`       | none                                                            |
 //! | `create-subject`     | `subject` (UTF-8 identifier mapped by the identity adapter)     |
 //! | `create-oidc-subject`| `oidc_issuer`, `oidc_subject` (registers `oidc:<sha256>`)       |
+//! | `publish-policy`     | `policy_ref`, `document` (JSON object; validated, stored inactive)|
+//! | `activate-policy`    | `policy_ref`, `version`, `document_sha256` (activate / roll back)|
+//! | `list-policies`      | none                                                            |
+//! | `get-policy`         | `policy_ref`, `version`                                         |
 //! | `withdraw-consent`   | `subject` or `oidc_issuer`+`oidc_subject`, `application_id`,    |
 //! |                      | `audience`, `policy_ref` (also revokes those grants)            |
 //! | `create-application` | `application_id`                                                |
@@ -58,6 +62,9 @@ struct Input {
     grant_id: Option<String>,
     client: Option<ClientKeys>,
     proof: Option<String>,
+    document: Option<serde_json::Value>,
+    version: Option<i32>,
+    document_sha256: Option<String>,
 }
 
 fn need(v: &Option<String>, name: &str) -> Result<String, String> {
@@ -114,6 +121,41 @@ fn run(command: &str, input: Input) -> Result<serde_json::Value, String> {
                     &need(&input.policy_ref, "policy_ref")?,
                 )
                 .map_err(describe)?;
+        },
+        "publish-policy" => {
+            let document = input.document.as_ref().ok_or("missing field: document")?;
+            if !document.is_object() {
+                return Err("document must be a JSON object".into());
+            }
+            let text =
+                serde_json::to_string(document).map_err(|_| "invalid document".to_string())?;
+            let (version, digest) = admin
+                .publish_policy(&need(&input.policy_ref, "policy_ref")?, &text)
+                .map_err(describe)?;
+            return Ok(
+                json!({"ok": true, "version": version, "document_sha256": digest, "active": false}),
+            );
+        },
+        "activate-policy" => admin
+            .activate_policy(
+                &need(&input.policy_ref, "policy_ref")?,
+                input.version.ok_or("missing field: version")?,
+                &need(&input.document_sha256, "document_sha256")?,
+            )
+            .map_err(describe)?,
+        "list-policies" => {
+            return Ok(json!({"ok": true, "policies": admin.list_policies().map_err(describe)?}));
+        },
+        "get-policy" => {
+            let (document, digest) = admin
+                .get_policy(
+                    &need(&input.policy_ref, "policy_ref")?,
+                    input.version.ok_or("missing field: version")?,
+                )
+                .map_err(describe)?;
+            let document: serde_json::Value = serde_json::from_str(&document)
+                .map_err(|_| "stored document is not JSON".to_string())?;
+            return Ok(json!({"ok": true, "document": document, "document_sha256": digest}));
         },
         "create-application" => admin
             .create_application(&need(&input.application_id, "application_id")?)

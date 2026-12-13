@@ -1,4 +1,4 @@
--- Apply with schema owner AFTER migrations 0001-0008.
+-- Apply with schema owner AFTER migrations 0001-0009.
 -- The database administrator must create qauth_issuer_runtime,
 -- qauth_resource_runtime, qauth_retention_runtime, qauth_admin_runtime and
 -- qauth_adapter_runtime as distinct NOLOGIN, NOSUPERUSER group roles.
@@ -43,8 +43,14 @@ GRANT EXECUTE ON FUNCTION
     qauth_security.admin_add_redirect(text,text,text,text,text,text),
     qauth_security.admin_enroll_client_key(text,text,text,bytea,bytea,bigint),
     qauth_security.admin_withdraw(text,text,text,jsonb),
-    qauth_security.admin_withdraw_consent(text,text,bytea,text,text,text)
+    qauth_security.admin_withdraw_consent(text,text,bytea,text,text,text),
+    qauth_security.admin_publish_policy(text,text,text,text,text),
+    qauth_security.admin_activate_policy(text,text,text,integer,bytea),
+    qauth_security.admin_list_policies(text,text),
+    qauth_security.admin_get_policy(text,text,text,integer)
     TO qauth_admin_runtime;
+-- Resource services read only the active policy versions (migration 0009).
+GRANT EXECUTE ON FUNCTION qauth_security.active_policies(text,text) TO qauth_resource_runtime;
 GRANT EXECUTE ON FUNCTION qauth_security.purge_expired_adapter_state(integer,integer)
     TO qauth_retention_runtime;
 -- OIDC identity adapter (migration 0008): transaction, consent and

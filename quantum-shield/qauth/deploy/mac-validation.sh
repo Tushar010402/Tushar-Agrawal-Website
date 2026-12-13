@@ -67,6 +67,10 @@ docker exec "$container" createdb -U postgres qauth_adapter_test
 export QAUTH_ADAPTER_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_adapter_test sslmode=disable"
 cargo test --features postgres-state --test postgres_adapter -- --ignored 2>&1 | tee "$report/adapter.txt"
 unset QAUTH_ADAPTER_TEST_DATABASE_URL
+docker exec "$container" createdb -U postgres qauth_policy_test
+export QAUTH_POLICY_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_policy_test sslmode=disable"
+cargo test --features postgres-state --test postgres_policy -- --ignored 2>&1 | tee "$report/policy.txt"
+unset QAUTH_POLICY_TEST_DATABASE_URL
 
 # Separate, fresh HTTP fixture database; no integration-test state reused.
 docker exec "$container" createdb -U postgres qauth_http_test
@@ -117,6 +121,23 @@ export QAUTH_RESOURCE_DATABASE_URL="host=127.0.0.1 port=$db_port user=qauth_fixt
 export QAUTH_ADMIN_DATABASE_URL="host=127.0.0.1 port=$db_port user=qauth_fixture_admin password=$admin_password dbname=qauth_http_test"
 export QAUTH_DEV_DB_NO_TLS=1
 export QAUTH_FIXTURE_CONTAINER="$container"
+# Fixture policy through the versioned lifecycle (migration 0009): scope,
+# publish, activate; qauth-http then reads active versions from the database.
+python3 - "$root/deploy/fixture-policy.json" "$root/rust/target/debug/qauth-admin" <<'PYPOLICY'
+import json, subprocess, sys
+doc = json.load(open(sys.argv[1]))
+base = {"tenant": "mac-fixture", "issuer": "https://qauth.example.test/"}
+def admin(cmd, **extra):
+    out = subprocess.run([sys.argv[2], cmd], input=json.dumps(dict(base, **extra)).encode(),
+                         stdout=subprocess.PIPE, check=True).stdout
+    return json.loads(out)
+admin("create-scope")
+pub = admin("publish-policy", policy_ref=doc["id"], document=doc)
+admin("activate-policy", policy_ref=doc["id"], version=pub["version"],
+      document_sha256=pub["document_sha256"])
+PYPOLICY
+export QAUTH_POLICY_SOURCE=database QAUTH_POLICY_REFRESH_SECONDS=1 QAUTH_POLICY_MAX_STALE_SECONDS=5
+export QAUTH_FIXTURE_POLICY_DB=1
 export QAUTH_FIXTURE_HTTP_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
 export QAUTH_BIND="127.0.0.1:$QAUTH_FIXTURE_HTTP_PORT"
 "$root/rust/target/debug/qauth-http" > "$report/http-service.txt" 2>&1 &

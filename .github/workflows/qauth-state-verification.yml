@@ -81,6 +81,16 @@ jobs:
           mkdir -p verification-logs
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_adapter_test"
           cargo test --features postgres-state --test postgres_adapter -- --ignored --nocapture 2>&1 | tee verification-logs/adapter.txt
+      - name: Disposable PostgreSQL policy lifecycle
+        if: always()
+        env:
+          PGPASSWORD: qauth-test-only
+          QAUTH_POLICY_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_policy_test sslmode=disable"
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_policy_test"
+          cargo test --features postgres-state --test postgres_policy -- --ignored --nocapture 2>&1 | tee verification-logs/policy.txt
       - name: Preserve diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -18,13 +18,19 @@ use qauth::http_support::{
 use qauth::keyfile::{
     decode_exact, load_public_keys, load_signing_keys, parse_public_keys, read_private,
 };
-use qauth::policy::{EvaluationContext, PolicyEngine};
+use qauth::policy::{EvaluationContext, Policy, PolicyEngine};
+use qauth::policy_store::{load_active_policies, PolicyStore};
 use qauth::postgres_state::{ConnectionPool, PostgresSecurityState};
 use qauth::request::{RequestInput, RequestValidator, TrustedBindings};
 use qauth::token::QTokenValidator;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{env, fs, net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    env, fs,
+    net::SocketAddr,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use tokio::sync::Semaphore;
 use url::Url;
 use zeroize::Zeroizing;
@@ -63,6 +69,14 @@ fn https_endpoint(s: &str, path: &str) -> Result<()> {
     Ok(())
 }
 
+/// Where resource policies come from.
+enum PolicySource {
+    /// One validated policy file, fixed at startup.
+    File(PolicyEngine),
+    /// Active versions from the database (migration 0009), refreshed.
+    Database(PolicyStore),
+}
+
 struct Service {
     tenant: String,
     issuer: String,
@@ -75,7 +89,7 @@ struct Service {
     adapter_keys: IssuerVerifyingKeys,
     issuer_pool: ConnectionPool,
     resource_pool: ConnectionPool,
-    policy: PolicyEngine,
+    policy: PolicySource,
     slots: Arc<Semaphore>,
     limiter: RateLimiter,
     deadline: Duration,
@@ -125,13 +139,31 @@ impl Service {
         if adapter_keys.key_id() == issuer_keys.key_id() {
             return Err(invalid());
         }
-        let policy_text =
-            fs::read_to_string(setting("QAUTH_POLICY_FILE")?).map_err(|_| invalid())?;
-        if policy_text.len() > 262_144 {
-            return Err(invalid());
-        }
-        let mut policy = PolicyEngine::new();
-        policy.load_policy_json(&policy_text)?;
+        let policy = match env::var("QAUTH_POLICY_SOURCE").ok().as_deref() {
+            None | Some("file") => {
+                let text =
+                    fs::read_to_string(setting("QAUTH_POLICY_FILE")?).map_err(|_| invalid())?;
+                if text.len() > qauth::policy::MAX_POLICY_BYTES {
+                    return Err(invalid());
+                }
+                let id: Policy = serde_json::from_str(&text).map_err(|_| invalid())?;
+                // Same static validation as published versions.
+                let validated = Policy::parse_validated(&text, &id.id, &issuer)?;
+                let mut engine = PolicyEngine::new();
+                engine.load_policy(validated);
+                PolicySource::File(engine)
+            },
+            Some("database") => {
+                let refresh = bounded("QAUTH_POLICY_REFRESH_SECONDS", 5, 1, 60)?;
+                let stale = bounded("QAUTH_POLICY_MAX_STALE_SECONDS", 30, refresh, 600)?;
+                PolicySource::Database(PolicyStore::new(
+                    &issuer,
+                    Duration::from_secs(refresh),
+                    Duration::from_secs(stale),
+                )?)
+            },
+            Some(_) => return Err(invalid()),
+        };
         let issuance_db = Zeroizing::new(setting("QAUTH_ISSUANCE_DATABASE_URL")?);
         let resource_db = Zeroizing::new(setting("QAUTH_RESOURCE_DATABASE_URL")?);
         let dev_no_tls = env::var("QAUTH_DEV_DB_NO_TLS").ok().as_deref() == Some("1");
@@ -426,8 +458,24 @@ async fn resource(
             s.issuer.clone(),
             s.audience.clone(),
         );
+        // Active policy versions (database source) or the validated file.
+        let snapshot;
+        let engine: &PolicyEngine = match &s.policy {
+            PolicySource::File(engine) => engine,
+            PolicySource::Database(store) => {
+                snapshot = store.snapshot_with(Instant::now(), || {
+                    let mut client = s.resource_pool.get()?;
+                    let rows = load_active_policies(&mut client, &s.tenant, &s.issuer);
+                    if rows.is_ok() {
+                        s.resource_pool.put(client);
+                    }
+                    rows
+                })?;
+                &snapshot.engine
+            },
+        };
         s.with_resource(|state| {
-            let gate = RequestValidator::new(&validator, &s.policy, state, &s.tenant)?;
+            let gate = RequestValidator::new(&validator, engine, state, &s.tenant)?;
             // Fixed server-owned route/action. Never accept a caller-selected policy context.
             let mut context = EvaluationContext::default();
             context.resource.path = "demo/resource".into();

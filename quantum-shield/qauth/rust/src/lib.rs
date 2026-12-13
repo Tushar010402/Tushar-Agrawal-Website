@@ -87,6 +87,7 @@ pub mod keyfile;
 #[cfg(feature = "oidc-adapter")]
 pub mod oidc;
 pub mod policy;
+pub mod policy_store;
 #[cfg(feature = "postgres-state")]
 pub mod postgres_state;
 pub mod proof;

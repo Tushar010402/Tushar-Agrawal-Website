@@ -184,6 +184,92 @@ impl<'a> AdminService<'a> {
         Ok(key_id)
     }
 
+    /// Validate a policy document for this scope and publish it as a new,
+    /// inactive version. Returns (version, document SHA-256 hex). The exact
+    /// validated text is what gets stored.
+    pub fn publish_policy(&mut self, policy_ref: &str, document: &str) -> Result<(i32, String)> {
+        let policy = crate::policy::Policy::parse_validated(document, policy_ref, self.issuer)
+            .map_err(|e| match e {
+                QAuthError::PolicyError(m) => {
+                    QAuthError::InvalidInput(format!("policy rejected: {m}"))
+                },
+                other => other,
+            })?;
+        let row = self
+            .db
+            .query_one(
+                "SELECT qauth_security.admin_publish_policy($1,$2,$3,$4,$5)",
+                &[
+                    &self.tenant,
+                    &self.issuer,
+                    &policy_ref,
+                    &policy.version,
+                    &document,
+                ],
+            )
+            .map_err(admin_error)?;
+        Ok((
+            row.get(0),
+            hex::encode(crate::crypto::sha256(document.as_bytes())),
+        ))
+    }
+
+    /// Activate (or roll back to) a published version. `expected_sha256_hex`
+    /// must be the digest of the document the operator reviewed.
+    pub fn activate_policy(
+        &mut self,
+        policy_ref: &str,
+        version: i32,
+        expected_sha256_hex: &str,
+    ) -> Result<()> {
+        let digest = hex::decode(expected_sha256_hex)
+            .ok()
+            .filter(|d| d.len() == 32)
+            .ok_or_else(|| {
+                QAuthError::InvalidInput("document_sha256 must be 64 hex characters".into())
+            })?;
+        self.call("admin_activate_policy", &[&policy_ref, &version, &digest])
+    }
+
+    /// Every published version in the scope, with the active flag.
+    pub fn list_policies(&mut self) -> Result<Vec<Value>> {
+        let rows = self
+            .db
+            .query(
+                "SELECT policy_ref, version, label, document_sha256, published_at, published_by, active
+                 FROM qauth_security.admin_list_policies($1,$2)",
+                &[&self.tenant, &self.issuer],
+            )
+            .map_err(admin_error)?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                json!({
+                    "policy_ref": r.get::<_, String>(0),
+                    "version": r.get::<_, i32>(1),
+                    "label": r.get::<_, String>(2),
+                    "document_sha256": r.get::<_, String>(3),
+                    "published_at": r.get::<_, i64>(4),
+                    "published_by": r.get::<_, String>(5),
+                    "active": r.get::<_, bool>(6),
+                })
+            })
+            .collect())
+    }
+
+    /// The exact document of one version (for review before activation).
+    pub fn get_policy(&mut self, policy_ref: &str, version: i32) -> Result<(String, String)> {
+        let row = self
+            .db
+            .query_opt(
+                "SELECT document, document_sha256 FROM qauth_security.admin_get_policy($1,$2,$3,$4)",
+                &[&self.tenant, &self.issuer, &policy_ref, &version],
+            )
+            .map_err(admin_error)?
+            .ok_or_else(|| QAuthError::InvalidInput("no such policy version".into()))?;
+        Ok((row.get(0), row.get(1)))
+    }
+
     /// Withdraw a remembered OIDC-adapter consent and revoke the subject's
     /// grants issued through that application/audience/policy.
     pub fn withdraw_consent(
