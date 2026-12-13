@@ -126,7 +126,7 @@ impl HybridRequestProof {
         Ok(Self { timestamp, nonce, signature })
     }
 
-    fn verify(
+    pub(crate) fn verify(
         &self,
         client: &IssuerVerifyingKeys,
         token: &str,

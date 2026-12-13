@@ -21,7 +21,7 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = ["std"]
 std = []
-postgres-state = ["dep:postgres"]
+postgres-state = ["dep:postgres", "dep:url"]
 wasm = ["wasm-bindgen", "js-sys", "console_error_panic_hook"]
 
 [dependencies]
@@ -88,6 +88,7 @@ console_error_panic_hook = { version = "0.1", optional = true }
 
 # Native authoritative security state adapter (caller supplies TLS-authenticated connection).
 postgres = { version = "=0.19.14", optional = true }
+url = { version = "2.5", optional = true }
 
 # Async runtime for revocation checks (optional)
 tokio = { version = "1.35", features = ["rt", "time"], optional = true }

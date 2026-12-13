@@ -83,6 +83,8 @@ pub mod revocation;
 pub mod request;
 #[cfg(feature = "postgres-state")]
 pub mod postgres_state;
+#[cfg(feature = "postgres-state")]
+pub mod authorization;
 pub mod token;
 
 // Re-export commonly used types
