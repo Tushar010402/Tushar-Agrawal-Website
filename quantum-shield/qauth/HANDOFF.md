@@ -53,6 +53,7 @@ All items below are **committed source, not runtime-qualified implementations**.
 | Refresh/logout | rust/src/authorization/sessions.rs; migration 0003 | Opaque rotating refresh secrets, reuse detection, grant logout and registration withdrawal |
 | Identity handoff | rust/src/authorization/identity.rs; migration 0004 | Pinned signed adapter assertion; no real human-authentication provider implementation |
 | DB role boundary | migration 0005; deploy/roles.sql | Restricted issuer/resource/retention roles, row-lock marker and irreversible revocation flags |
+| Operator control plane + audit | migration 0007; src/admin.rs; src/authorization/enrollment.rs; src/bin/qauth-admin.rs; tests/postgres_admin.rs; spec/EXPERIMENTAL-CONTROL-PLANE.md | Audited EXECUTE-only admin functions, append-only audit (actor = session_user), hybrid key-enrollment proof of possession, one-way withdrawal; HTTP fixture now registers/enrolls/withdraws through it; dev-run passing (2026-12-14) |
 | Bounded retention | migration 0006; postgres_state::purge_expired_state; src/bin/qauth-retention.rs; tests/postgres_retention.rs | Watermark-guarded purge of expired nonces/assertions/codes/tokens/expired grants; dev-run passing (2026-12-14) |
 | HTTP reference server | rust/src/bin/qauth-http.rs | Loopback, fixed resource route, bounded worker concurrency, TLS edge design |
 | Shared native client | rust/src/bin/qauth-client-v3.rs | Local framed IPC, independent ephemeral keypair, proof generation |
@@ -75,6 +76,7 @@ All items below are **committed source, not runtime-qualified implementations**.
 - [HTTP reference service](spec/EXPERIMENTAL-HTTP-SERVICE.md)
 - [V3 native client SDK](spec/EXPERIMENTAL-V3-CLIENT-SDK.md)
 - [Policy hardening](spec/EXPERIMENTAL-POLICY-HARDENING.md)
+- [Operator control plane](spec/EXPERIMENTAL-CONTROL-PLANE.md)
 - [Mac development handover](MAC-DEVELOPMENT-HANDOVER.md)
 
 Historical QAUTH-CORE.md, QTOKEN-FORMAT.md, QAUTH-POLICY.md, SDK examples and website copy may still describe v1. The explicit v3 implementation/migration notes govern this experimental branch until a reviewed canonical v3 specification replaces historical material. Do not present legacy Go, Python, TypeScript or WASM APIs as conformant v3.
@@ -143,6 +145,8 @@ Mark only with evidence. Distinguish a source-complete candidate from a qualifie
 
 - [ ] Implement concrete standards-based trusted identity adapter (configurable OIDC provider recommended; owner must choose real provider before production). Use maintained library for actual IdP verification, issuer/audience/key trust, nonce/state, PKCE, redirect binding, auth freshness/assurance, subject mapping and consent. Implement durable, one-time browser transaction state, CSRF and secure BFF cookies; use only local synthetic test provider during development. Never sign arbitrary untrusted user-supplied claims or repurpose fixture signer for real auth.
 - [ ] Build approved application/client registration and key enrollment proof ceremony, rotation and withdrawal control plane. Registration database tables exist, but admin APIs and secure enrollment/consent lifecycle are not complete. Ensure tenant and application scope, least-privilege administrative operations and audit. No unauthenticated admin endpoints.
+  - [x] 2026-12-14 Migration 0007 audited admin functions (EXECUTE-only `qauth_admin_runtime`), append-only audit log, `qauth-admin` CLI (no network admin surface), hybrid enrollment proof of possession (single use, no re-enrollment of withdrawn keys), one-way withdrawals with grant revocation. Development-run evidence only.
+  - [ ] Open: consent lifecycle, operator approval/separation-of-duties workflow, key rotation ceremony beyond enroll-new/withdraw-old, audit read/export and retention, tenant self-service.
 - [ ] Complete HTTP integration with authenticated adapter trust boundary, exact authority/routing/canonicalization, TLS edge, headers/body limits, rate limiting, safe error mapping, cache-control, dependency readiness, bounded worker/pool lifecycle, connection timeouts and cancellation. The current fixed demo resource is not general-purpose production middleware.
 
 ### P0/P1 — durable state, sessions and policy
@@ -238,6 +242,7 @@ Every Claude Code session must:
 | 2026-12-14 | ec3073c | Cargo.lock tracked; stable-only rustfmt.toml; wasm-feature lints fixed |
 | 2026-12-14 | 09f9baf | Python/Go/TS SDKs pass their CI lint/type/test gates; CI fmt scoped to crate; CI TS job no longer masks failures with `\|\| true` |
 | 2026-12-14 | local dev runs at 09f9baf | Unit, Postgres integration and the HTTP smoke fixture (Python/Go/TS) pass. Development evidence only (PG14, no Docker); formal qualification still pending |
+| 2026-12-14 | stage 2: operator control plane (see git log) | Migration 0007, admin module, enrollment proof, qauth-admin, client `enrollment_proof` op, roles.sql/harness/CI wiring; mac_smoke registers/enrolls/withdraws via qauth-admin. Dev runs: admin test, retention test, state test, 56 unit tests pass; HTTP smoke passes via Python, Go and TypeScript; audit trail shows fixture admin login as actor |
 | 2026-12-14 | stage 1: bounded retention (see git log) | Migration 0006, purge API, qauth-retention bin, `postgres-tls` feature (shared TLS connect moved out of qauth-http), retention role in roles.sql, harness + CI run the new retention test. Dev runs: retention test pass (mutation of the watermark trigger caught), state test pass, HTTP smoke pass via Python and Go with 0006 applied |
 
 **Owner action needed:** clear the GitHub billing lock so Actions can run; until then CI gives no signal.
