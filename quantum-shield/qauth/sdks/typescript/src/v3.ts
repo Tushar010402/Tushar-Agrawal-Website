@@ -1,5 +1,6 @@
 /** Experimental client using the same native Rust cryptographic engine. */
-import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 
 type Reply = { ok: boolean; value?: Record<string, unknown> };

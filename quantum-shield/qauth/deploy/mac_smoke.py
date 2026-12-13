@@ -80,16 +80,16 @@ def main() -> None:
         assert isinstance(key_id,str) and len(key_id)==64
         sql("""
 BEGIN;
-INSERT INTO qauth_security.scopes(tenant,issuer) VALUES('mac-fixture','https://qauth.example.test/');
+INSERT INTO qauth_security.scopes(tenant,issuer) VALUES('mac-fixture','https://qauth.example.test/') ON CONFLICT DO NOTHING;
 INSERT INTO qauth_security.subjects(tenant,issuer,subject)
- VALUES('mac-fixture','https://qauth.example.test/',convert_to('synthetic-user','UTF8'));
+ VALUES('mac-fixture','https://qauth.example.test/',convert_to('synthetic-user','UTF8')) ON CONFLICT DO NOTHING;
 INSERT INTO qauth_security.clients(tenant,issuer,client_id)
  VALUES('mac-fixture','https://qauth.example.test/',decode(:'client_id','hex'));
 INSERT INTO qauth_security.applications(tenant,issuer,application_id)
- VALUES('mac-fixture','https://qauth.example.test/','mac-fixture-app');
+ VALUES('mac-fixture','https://qauth.example.test/','mac-fixture-app') ON CONFLICT DO NOTHING;
 INSERT INTO qauth_security.application_redirects(tenant,issuer,application_id,redirect_uri,audience,policy_ref)
  VALUES('mac-fixture','https://qauth.example.test/','mac-fixture-app',
- 'https://client.example.test/callback','https://resource.example.test','urn:qauth:mac-fixture:resource');
+ 'https://client.example.test/callback','https://resource.example.test','urn:qauth:mac-fixture:resource') ON CONFLICT DO NOTHING;
 INSERT INTO qauth_security.enrolled_application_keys(tenant,issuer,client_id,application_id)
  VALUES('mac-fixture','https://qauth.example.test/',decode(:'client_id','hex'),'mac-fixture-app');
 COMMIT;
@@ -140,11 +140,13 @@ COMMIT;
         assert request("/v3/token",logout)["revoked"] is True
         resource(new["access_token"],expected=401)
         request("/v3/token",session("refresh",new["refresh_token"]),expected=401)
-        third=login()
-        resource(third["access_token"])
-        sql("UPDATE qauth_security.applications SET active=false WHERE tenant='mac-fixture';",key_id)
-        resource(third["access_token"],expected=401)
-        print("PASS: signed handoff, code exchange, resource proof/replay, rotation, reuse revocation, logout, application withdrawal")
+        if os.environ.get("QAUTH_FIXTURE_WITHDRAW_APP") == "1":
+            third=login()
+            resource(third["access_token"])
+            sql("UPDATE qauth_security.applications SET active=false WHERE tenant='mac-fixture';",key_id)
+            resource(third["access_token"],expected=401)
+        print("PASS: signed handoff, code exchange, resource proof/replay, rotation, reuse revocation and logout" +
+              (", application withdrawal" if os.environ.get("QAUTH_FIXTURE_WITHDRAW_APP") == "1" else ""))
 
 
 if __name__ == "__main__":

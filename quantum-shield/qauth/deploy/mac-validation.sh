@@ -8,7 +8,7 @@ if [[ "${QAUTH_RUN_DISPOSABLE_FIXTURE:-}" != "1" ]]; then
   exit 1
 fi
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-for cmd in cargo rustc docker python3; do command -v "$cmd" >/dev/null || { echo "Missing prerequisite: $cmd"; exit 1; }; done
+for cmd in cargo rustc docker python3 go node npm; do command -v "$cmd" >/dev/null || { echo "Missing prerequisite: $cmd"; exit 1; }; done
 docker info >/dev/null
 report="$(mktemp -d "${TMPDIR:-/tmp}/qauth-report.XXXXXXXX")"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/qauth-fixture.XXXXXXXX")"
@@ -101,5 +101,23 @@ for _ in range(50):
     time.sleep(.2)
 else: raise SystemExit("Disposable HTTP service did not start")
 PY
-python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-smoke.txt"
-echo "PASS: native core, PostgreSQL and HTTP fixture gates. Independent audit, external identity-provider and production tests are still required."
+# Use exactly the same HTTP fixture with all three SDK transports.
+export QAUTH_NATIVE_ENGINE="$QAUTH_FIXTURE_CLIENT"
+export QAUTH_FIXTURE_WITHDRAW_APP=0
+python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-python.txt"
+
+(
+  cd "$root/sdks/go"
+  go build -o "$fixture/go-sdk-driver" ./cmd/v3-fixture-driver
+) 2>&1 | tee "$report/go-build.txt"
+QAUTH_FIXTURE_CLIENT="$fixture/go-sdk-driver" python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-go.txt"
+
+(
+  cd "$root/sdks/typescript"
+  npm ci --ignore-scripts --no-audit --no-fund
+  npm run typecheck
+  npm run build
+) 2>&1 | tee "$report/typescript-build.txt"
+QAUTH_FIXTURE_CLIENT="$root/sdks/typescript/test-support/v3-fixture-driver.cjs" QAUTH_FIXTURE_WITHDRAW_APP=1 \
+  python3 "$root/deploy/mac_smoke.py" 2>&1 | tee "$report/http-typescript.txt"
+echo "PASS: native core, PostgreSQL and all three SDK HTTP fixture gates. Independent audit, external identity-provider and production tests are still required."

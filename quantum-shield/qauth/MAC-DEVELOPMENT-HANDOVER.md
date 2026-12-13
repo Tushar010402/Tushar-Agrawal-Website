@@ -13,7 +13,7 @@ Branch: qauth/security-hardening-20261213. Draft PR #1. All changes isolated; no
 
 ## Mac validation — run only when ready
 
-Prerequisites: current stable Rust (declared minimum 1.85, actual MSRV must be tested), Xcode command-line tools, Docker Desktop running, Python 3.9+, and enough free disk for Rust builds and PostgreSQL image. No server credentials needed. Do not run the fixture on a production database. Clone/checkout the draft branch in a fresh worktree, not the live website directory:
+Prerequisites: current stable Rust (declared minimum 1.85, actual MSRV must be tested), Xcode command-line tools, Docker Desktop running, Python 3.9+, Go 1.21+, Node 20+ and npm, and enough free disk for Rust builds and PostgreSQL image. No server credentials needed. Do not run the fixture on a production database. Clone/checkout the draft branch in a fresh worktree, not the live website directory:
 
 ```bash
 git clone --branch qauth/security-hardening-20261213 \
@@ -22,9 +22,9 @@ cd qauth-development/quantum-shield/qauth
 QAUTH_RUN_DISPOSABLE_FIXTURE=1 bash deploy/mac-validation.sh
 ```
 
-The script never changes master, publishes packages, or configures a remote server. It builds the native binaries, runs Rust library tests, creates a fresh loopback PostgreSQL container, runs database integration tests, creates a second disposable database with restricted issuer/resource roles, generates temporary fixture keys, starts the local HTTP service, and exercises the signed assertion → code → token → protected resource → refresh → reuse detection → logout → application withdrawal flow. It prints the private report directory and cleans up its own fixture process, container and key directory. The script does not install dependencies or use real identities. A non-zero exit is a failure; inspect the logs, correct the source, and repeat from a fresh fixture. Never weaken checks to obtain a pass.
+The script never changes master, publishes packages, or configures a remote server. It builds the native binaries, runs Rust library tests, creates a fresh loopback PostgreSQL container, runs database integration tests, creates a second disposable database with restricted issuer/resource roles, generates temporary fixture keys, starts the local HTTP service, and exercises the signed assertion → code → token → protected resource → refresh → reuse detection → logout flow independently through Python, Go and TypeScript wrappers, then tests application withdrawal with the final client. It prints the private report directory and cleans up its own fixture process, container and key directory. The script does not install dependencies or use real identities. A non-zero exit is a failure; inspect the logs, correct the source, and repeat from a fresh fixture. Never weaken checks to obtain a pass.
 
-Additional checks after the native fixture passes: cargo fmt --all -- --check, cargo clippy --features http-service --lib -- -D warnings, cargo audit after generating/reviewing the lockfile, fuzz targets, published NIST known-answer vectors, Go/Python/TypeScript wrapper interoperability, malformed request and concurrency tests, latency/size measurement, TLS/proxy testing, and independent cryptographic review. The legacy SDK/WASM APIs and historical demos are not qualified by this script.
+Additional checks after the native fixture passes: cargo fmt --all -- --check, cargo clippy --features http-service --lib -- -D warnings, cargo audit after generating/reviewing the lockfile, fuzz targets, published NIST known-answer vectors, additional Go/Python/TypeScript cross-platform interoperability, malformed request and concurrency tests, latency/size measurement, TLS/proxy testing, and independent cryptographic review. The legacy SDK/WASM APIs and historical demos are not qualified by this script.
 
 ## Remaining engineering and production gates
 

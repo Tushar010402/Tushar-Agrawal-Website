@@ -228,7 +228,7 @@ pub struct RelationshipCondition {
 
 /// Custom attribute condition
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub enum CustomCondition {
     /// Equality check
     Eq { eq: serde_json::Value },
