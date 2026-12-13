@@ -19,8 +19,12 @@ use std::sync::Mutex;
 use url::Url;
 use zeroize::Zeroizing;
 
+mod enrollment;
 mod identity;
 mod sessions;
+pub use enrollment::{
+    create_enrollment_proof, verify_enrollment_proof, VerifiedEnrollment, ENROLLMENT_PURPOSE,
+};
 pub use identity::{sign_identity_assertion, IdentityAssertion, IDENTITY_SCHEMA_V4};
 pub use sessions::{create_session_proof, SessionOperation, SessionRequest, SESSION_SCHEMA_V3};
 

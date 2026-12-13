@@ -76,6 +76,8 @@
 #![warn(rustdoc::missing_crate_level_docs)]
 
 #[cfg(feature = "postgres-state")]
+pub mod admin;
+#[cfg(feature = "postgres-state")]
 pub mod authorization;
 pub mod crypto;
 pub mod error;

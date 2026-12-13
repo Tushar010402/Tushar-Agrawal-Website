@@ -15,7 +15,7 @@ pub const SCHEMA_V1: &str = include_str!("../migrations/0001_security_state.sql"
 
 /// Every schema migration, in the order it must be applied. Apply each one
 /// exactly once, as the schema owner, in a separate privileged operation.
-pub const MIGRATIONS: [(&str, &str); 6] = [
+pub const MIGRATIONS: [(&str, &str); 7] = [
     ("0001_security_state", SCHEMA_V1),
     (
         "0002_authorization_codes",
@@ -36,6 +36,10 @@ pub const MIGRATIONS: [(&str, &str); 6] = [
     (
         "0006_bounded_retention",
         include_str!("../migrations/0006_bounded_retention.sql"),
+    ),
+    (
+        "0007_admin_audit",
+        include_str!("../migrations/0007_admin_audit.sql"),
     ),
 ];
 

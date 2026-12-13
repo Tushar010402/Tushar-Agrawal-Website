@@ -3,8 +3,8 @@
 //! network or share the process between users. No private-key export.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use qauth::authorization::{
-    create_code_exchange_proof, create_session_proof, generate_pkce_verifier, pkce_s256,
-    CodeExchange, SessionOperation, SessionRequest,
+    create_code_exchange_proof, create_enrollment_proof, create_session_proof,
+    generate_pkce_verifier, pkce_s256, CodeExchange, SessionOperation, SessionRequest,
 };
 use qauth::crypto::IssuerSigningKeys;
 use qauth::error::{QAuthError, Result};
@@ -42,6 +42,11 @@ enum Command {
         issuer: String,
         endpoint: String,
         refresh_token: String,
+        application_id: String,
+    },
+    EnrollmentProof {
+        tenant: String,
+        issuer: String,
         application_id: String,
     },
     ResourceHeaders {
@@ -88,6 +93,14 @@ fn execute(keys: &IssuerSigningKeys, cmd: Command) -> Result<Value> {
         Command::PublicKeys => Ok(
             json!({"profile":"qauth-v3-experimental","key_id":hex::encode(keys.key_id()),"client":keys_json(keys)}),
         ),
+        Command::EnrollmentProof {
+            tenant,
+            issuer,
+            application_id,
+        } => Ok(json!({
+            "proof": create_enrollment_proof(keys, &tenant, &issuer, &application_id)?,
+            "client": keys_json(keys),
+        })),
         Command::Pkce => {
             let verifier = generate_pkce_verifier()?;
             Ok(json!({"verifier":verifier.as_str(),"challenge":pkce_s256(&verifier)?}))

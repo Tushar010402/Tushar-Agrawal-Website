@@ -30,7 +30,8 @@ rustc --version | tee "$report/toolchain.txt"
 cargo --version | tee -a "$report/toolchain.txt"
 # Never suppress a failed build/test. Do not mutate the checkout during validation.
 cargo test --lib --features http-service 2>&1 | tee "$report/core.txt"
-cargo build --features http-service --bin qauth-http --bin qauth-client-v3 --bin qauth-dev-tools 2>&1 | tee "$report/build.txt"
+cargo build --features http-service --bin qauth-http --bin qauth-client-v3 --bin qauth-dev-tools \
+  --bin qauth-admin --bin qauth-retention 2>&1 | tee "$report/build.txt"
 
 db_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 docker run --rm -d --name "$container" -p 127.0.0.1::5432 \
@@ -51,6 +52,10 @@ docker exec "$container" createdb -U postgres qauth_retention_test
 export QAUTH_RETENTION_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_retention_test sslmode=disable"
 cargo test --features postgres-state --test postgres_retention -- --ignored 2>&1 | tee "$report/retention.txt"
 unset QAUTH_RETENTION_TEST_DATABASE_URL
+docker exec "$container" createdb -U postgres qauth_admin_test
+export QAUTH_ADMIN_TEST_DATABASE_URL="host=127.0.0.1 port=$db_port user=postgres password=$db_password dbname=qauth_admin_test sslmode=disable"
+cargo test --features postgres-state --test postgres_admin -- --ignored 2>&1 | tee "$report/admin.txt"
+unset QAUTH_ADMIN_TEST_DATABASE_URL
 
 # Separate, fresh HTTP fixture database; no integration-test state reused.
 docker exec "$container" createdb -U postgres qauth_http_test
@@ -59,23 +64,28 @@ for migration in "$root/rust/migrations/"*.sql; do
 done
 issuer_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 resource_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+admin_password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 # Credentials below are random, disposable, and never printed to report.
 docker exec -i "$container" psql -X -U postgres -d qauth_http_test -v ON_ERROR_STOP=1 >/dev/null <<SQL
 CREATE ROLE qauth_issuer_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_resource_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_retention_runtime NOLOGIN NOSUPERUSER;
+CREATE ROLE qauth_admin_runtime NOLOGIN NOSUPERUSER;
 CREATE ROLE qauth_fixture_issuer LOGIN NOSUPERUSER PASSWORD '$issuer_password';
 CREATE ROLE qauth_fixture_resource LOGIN NOSUPERUSER PASSWORD '$resource_password';
+CREATE ROLE qauth_fixture_admin LOGIN NOSUPERUSER PASSWORD '$admin_password';
 GRANT qauth_issuer_runtime TO qauth_fixture_issuer;
 GRANT qauth_resource_runtime TO qauth_fixture_resource;
+GRANT qauth_admin_runtime TO qauth_fixture_admin;
 REVOKE CONNECT ON DATABASE qauth_http_test FROM PUBLIC;
-GRANT CONNECT ON DATABASE qauth_http_test TO qauth_fixture_issuer,qauth_fixture_resource;
+GRANT CONNECT ON DATABASE qauth_http_test TO qauth_fixture_issuer,qauth_fixture_resource,qauth_fixture_admin;
 SQL
 docker exec -i "$container" psql -X -U postgres -d qauth_http_test -v ON_ERROR_STOP=1 \
   < "$root/deploy/roles.sql" >> "$report/migrations.txt" 2>&1
 
 export QAUTH_FIXTURE_DEV_TOOLS="$root/rust/target/debug/qauth-dev-tools"
 export QAUTH_FIXTURE_CLIENT="$root/rust/target/debug/qauth-client-v3"
+export QAUTH_FIXTURE_ADMIN="$root/rust/target/debug/qauth-admin"
 export QAUTH_FIXTURE_KEYS_DIR="$fixture/keys"
 QAUTH_DEV_TOOLS=1 "$QAUTH_FIXTURE_DEV_TOOLS" init "$QAUTH_FIXTURE_KEYS_DIR"
 export QAUTH_TENANT=mac-fixture QAUTH_IDENTITY_ADAPTER=mac-fixture-adapter
@@ -89,6 +99,7 @@ export QAUTH_ADAPTER_PUBLIC_KEY_FILE="$QAUTH_FIXTURE_KEYS_DIR/adapter.public.jso
 export QAUTH_POLICY_FILE="$root/deploy/fixture-policy.json"
 export QAUTH_ISSUANCE_DATABASE_URL="host=127.0.0.1 port=$db_port user=qauth_fixture_issuer password=$issuer_password dbname=qauth_http_test"
 export QAUTH_RESOURCE_DATABASE_URL="host=127.0.0.1 port=$db_port user=qauth_fixture_resource password=$resource_password dbname=qauth_http_test"
+export QAUTH_ADMIN_DATABASE_URL="host=127.0.0.1 port=$db_port user=qauth_fixture_admin password=$admin_password dbname=qauth_http_test"
 export QAUTH_DEV_DB_NO_TLS=1
 export QAUTH_FIXTURE_CONTAINER="$container"
 export QAUTH_FIXTURE_HTTP_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"

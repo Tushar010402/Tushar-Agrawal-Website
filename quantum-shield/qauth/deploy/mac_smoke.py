@@ -65,35 +65,47 @@ def main() -> None:
                 raise RuntimeError(f"unexpected HTTP status {exc.code}, expected {expected}") from None
             return None
 
-    def sql(script, key_id):
-        # Only a synthetic public key ID crosses into psql. No credentials.
-        subprocess.run(
-            ["docker","exec","-i",container,"psql","-X","-U","postgres","-d","qauth_http_test",
-             "-v","ON_ERROR_STOP=1","-v",f"client_id={key_id}"],
-            input=script.encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,
-        )
+    admin_bin = os.environ["QAUTH_FIXTURE_ADMIN"]
+
+    def admin(command, **fields):
+        # Registration goes through the audited control plane, never raw SQL.
+        payload = json.dumps(dict(tenant=TENANT, issuer=ISSUER, **fields)).encode()
+        done = subprocess.run([admin_bin, command], input=payload, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, check=False)
+        reply = json.loads(done.stdout or b"{}")
+        return done.returncode, reply
+
+    def admin_ok(command, **fields):
+        code, reply = admin(command, **fields)
+        assert code == 0 and reply.get("ok") is True, "admin command failed: " + command
+        return reply
+
+    def admin_setup(command, **fields):
+        # The three SDK runs share one database: an existing registration is fine.
+        code, reply = admin(command, **fields)
+        assert (code == 0 and reply.get("ok") is True) or \
+            reply.get("error") == "rejected by database (23505)", "admin setup failed: " + command
 
     with NativeClient(binary) as client:
         public = client.call("public_keys")
         assert public["profile"] == "qauth-v3-experimental"
         key_id = public["key_id"]
         assert isinstance(key_id,str) and len(key_id)==64
-        sql("""
-BEGIN;
-INSERT INTO qauth_security.scopes(tenant,issuer) VALUES('mac-fixture','https://qauth.example.test/') ON CONFLICT DO NOTHING;
-INSERT INTO qauth_security.subjects(tenant,issuer,subject)
- VALUES('mac-fixture','https://qauth.example.test/',convert_to('synthetic-user','UTF8')) ON CONFLICT DO NOTHING;
-INSERT INTO qauth_security.clients(tenant,issuer,client_id)
- VALUES('mac-fixture','https://qauth.example.test/',decode(:'client_id','hex'));
-INSERT INTO qauth_security.applications(tenant,issuer,application_id)
- VALUES('mac-fixture','https://qauth.example.test/','mac-fixture-app') ON CONFLICT DO NOTHING;
-INSERT INTO qauth_security.application_redirects(tenant,issuer,application_id,redirect_uri,audience,policy_ref)
- VALUES('mac-fixture','https://qauth.example.test/','mac-fixture-app',
- 'https://client.example.test/callback','https://resource.example.test','urn:qauth:mac-fixture:resource') ON CONFLICT DO NOTHING;
-INSERT INTO qauth_security.enrolled_application_keys(tenant,issuer,client_id,application_id)
- VALUES('mac-fixture','https://qauth.example.test/',decode(:'client_id','hex'),'mac-fixture-app');
-COMMIT;
-""",key_id)
+        admin_setup("create-scope")
+        admin_setup("create-subject", subject=SUBJECT)
+        admin_setup("create-application", application_id=APP)
+        admin_setup("add-redirect", application_id=APP, redirect_uri=REDIRECT,
+                    audience=AUDIENCE, policy_ref=POLICY)
+        # Proof of possession of both client keys; single use.
+        enrollment = client.call("enrollment_proof", tenant=TENANT, issuer=ISSUER,
+                                 application_id=APP)
+        assert enrollment["client"] == public["client"]
+        enrolled = admin_ok("enroll-key", application_id=APP, client=enrollment["client"],
+                            proof=enrollment["proof"])
+        assert enrolled["key_id"] == key_id
+        code, _ = admin("enroll-key", application_id=APP, client=enrollment["client"],
+                        proof=enrollment["proof"])
+        assert code != 0, "enrollment proof replay must be refused"
         # No signing capability is present in the client bridge.
         def login():
             pkce=client.call("pkce")
@@ -143,7 +155,7 @@ COMMIT;
         if os.environ.get("QAUTH_FIXTURE_WITHDRAW_APP") == "1":
             third=login()
             resource(third["access_token"])
-            sql("UPDATE qauth_security.applications SET active=false WHERE tenant='mac-fixture';",key_id)
+            admin_ok("withdraw", kind="application", application_id=APP)
             resource(third["access_token"],expected=401)
         print("PASS: signed handoff, code exchange, resource proof/replay, rotation, reuse revocation and logout" +
               (", application withdrawal" if os.environ.get("QAUTH_FIXTURE_WITHDRAW_APP") == "1" else ""))

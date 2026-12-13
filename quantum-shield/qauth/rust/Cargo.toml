@@ -124,6 +124,11 @@ path = "src/bin/qauth-client-v3.rs"
 required-features = ["postgres-state"]
 
 [[bin]]
+name = "qauth-admin"
+path = "src/bin/qauth-admin.rs"
+required-features = ["postgres-tls"]
+
+[[bin]]
 name = "qauth-retention"
 path = "src/bin/qauth-retention.rs"
 required-features = ["postgres-tls"]
