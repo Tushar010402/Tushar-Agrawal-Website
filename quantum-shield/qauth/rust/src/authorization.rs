@@ -17,7 +17,9 @@ use std::sync::Mutex;
 use url::Url;
 use zeroize::Zeroizing;
 
+mod identity;
 mod sessions;
+pub use identity::{sign_identity_assertion, IdentityAssertion, IDENTITY_SCHEMA_V4};
 pub use sessions::{create_session_proof, SessionOperation, SessionRequest, SESSION_SCHEMA_V3};
 
 /// Install once, after the security-state migration.
@@ -205,6 +207,12 @@ impl<'a> AuthorizationService<'a> {
     /// Create a short-lived one-time code for an already verified interaction.
     /// Return only to the trusted redirect handler after database commit.
     pub fn issue_code(&self, verified: &VerifiedAuthorization<'_>) -> Result<Zeroizing<String>> {
+        self.issue_code_internal(verified, None)
+    }
+
+    fn issue_code_internal(&self, verified: &VerifiedAuthorization<'_>,
+        assertion: Option<&identity::AssertionReplay<'_>>,
+    ) -> Result<Zeroizing<String>> {
         application_id(verified.application_id)?;
         https_uri(verified.redirect_uri, 2048)?;
         if verified.subject.is_empty() || verified.subject.len() > 256
@@ -236,6 +244,17 @@ impl<'a> AuthorizationService<'a> {
         if eligible.is_none() { return Err(denied()); }
         let now = db_clock(&mut tx)? / 1000;
         let expiry = now.checked_add(CODE_TTL).ok_or_else(denied)?;
+        if let Some(a) = assertion {
+            if now < a.issued_at || now >= a.expires_at { return Err(denied()); }
+            if tx.execute(
+                "INSERT INTO qauth_security.identity_assertion_replays
+                 (tenant,issuer,adapter_id,assertion_id,expires_at)
+                 VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+                &[&self.tenant,&self.issuer,&a.adapter_id,&&a.assertion_id[..],&a.expires_at],
+            ).map_err(database_error)? != 1 { return Err(denied()); }
+            let after = db_clock(&mut tx)? / 1000;
+            if after < now || after >= a.expires_at || after >= expiry { return Err(denied()); }
+        }
         tx.execute(
             "INSERT INTO qauth_security.authorization_codes
              (tenant,issuer,code_digest,application_id,redirect_uri,audience,policy_ref,
