@@ -250,7 +250,7 @@ impl<'a> AuthorizationService<'a> {
                 "INSERT INTO qauth_security.identity_assertion_replays
                  (tenant,issuer,adapter_id,assertion_id,expires_at)
                  VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
-                &[&self.tenant,&self.issuer,&a.adapter_id,&&a.assertion_id[..],&a.expires_at],
+                &[&self.tenant,&self.issuer,&&a.adapter_id[..],&&a.assertion_id[..],&a.expires_at],
             ).map_err(database_error)? != 1 { return Err(denied()); }
             let after = db_clock(&mut tx)? / 1000;
             if after < now || after >= a.expires_at || after >= expiry { return Err(denied()); }
