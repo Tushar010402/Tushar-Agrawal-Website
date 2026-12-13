@@ -48,11 +48,17 @@ fn transcript(
 ) -> Result<Vec<u8>> {
     if request.method.is_empty()
         || request.method.len() > MAX_METHOD_BYTES
-        || !request.method.bytes().all(|b| b.is_ascii_uppercase() || b == b'-')
+        || !request
+            .method
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b == b'-')
         || request.target.len() > MAX_TARGET_BYTES
         || !request.target.starts_with("https://")
         || request.target.contains('#')
-        || request.target.bytes().any(|b| b.is_ascii_control() || b == b' ')
+        || request
+            .target
+            .bytes()
+            .any(|b| b.is_ascii_control() || b == b' ')
     {
         return Err(QAuthError::InvalidProof);
     }
@@ -95,7 +101,11 @@ impl HybridRequestProof {
         if signature.to_bytes().len() != DUAL_SIGNATURE_SIZE {
             return Err(QAuthError::CryptoError);
         }
-        Ok(Self { timestamp, nonce, signature })
+        Ok(Self {
+            timestamp,
+            nonce,
+            signature,
+        })
     }
 
     /// Encode the fixed-size proof as unpadded base64url.
@@ -113,20 +123,34 @@ impl HybridRequestProof {
         if encoded.len() != PROOF_ENCODED_MAX {
             return Err(QAuthError::InvalidProof);
         }
-        let bytes = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| QAuthError::InvalidProof)?;
+        let bytes = URL_SAFE_NO_PAD
+            .decode(encoded)
+            .map_err(|_| QAuthError::InvalidProof)?;
         if bytes.len() != PROOF_BYTES
             || bytes[0] != PROOF_VERSION
             || URL_SAFE_NO_PAD.encode(&bytes) != encoded
         {
             return Err(QAuthError::InvalidProof);
         }
-        let timestamp = u64::from_be_bytes(bytes[1..9].try_into().map_err(|_| QAuthError::InvalidProof)?);
-        let nonce = bytes[9..25].try_into().map_err(|_| QAuthError::InvalidProof)?;
+        let timestamp = u64::from_be_bytes(
+            bytes[1..9]
+                .try_into()
+                .map_err(|_| QAuthError::InvalidProof)?,
+        );
+        let nonce = bytes[9..25]
+            .try_into()
+            .map_err(|_| QAuthError::InvalidProof)?;
         let signature = DualSignature::from_bytes(&bytes[25..])?;
-        Ok(Self { timestamp, nonce, signature })
+        Ok(Self {
+            timestamp,
+            nonce,
+            signature,
+        })
     }
 
-    pub(crate) fn nonce(&self) -> [u8; 16] { self.nonce }
+    pub(crate) fn nonce(&self) -> [u8; 16] {
+        self.nonce
+    }
 
     pub(crate) fn verify(
         &self,
@@ -137,9 +161,19 @@ impl HybridRequestProof {
         if now_ms()?.abs_diff(self.timestamp) > PROOF_MAX_AGE_MS {
             return Err(QAuthError::InvalidProof);
         }
-        let message = transcript(self.timestamp, &self.nonce, &client.key_id(), token, request)?;
-        client.verify(&message, &self.signature).map_err(|_| QAuthError::InvalidProof)?;
-        self.timestamp.checked_add(PROOF_MAX_AGE_MS).ok_or(QAuthError::InvalidProof)
+        let message = transcript(
+            self.timestamp,
+            &self.nonce,
+            &client.key_id(),
+            token,
+            request,
+        )?;
+        client
+            .verify(&message, &self.signature)
+            .map_err(|_| QAuthError::InvalidProof)?;
+        self.timestamp
+            .checked_add(PROOF_MAX_AGE_MS)
+            .ok_or(QAuthError::InvalidProof)
     }
 }
 
@@ -221,7 +255,12 @@ impl<'a> RequestValidator<'a> {
         if tenant.is_empty() {
             return Err(QAuthError::InvalidInput("Empty tenant".into()));
         }
-        Ok(Self { tokens, policies, state, tenant })
+        Ok(Self {
+            tokens,
+            policies,
+            state,
+            tenant,
+        })
     }
 
     /// Validate a resource request. Policy action/resource/environment and
@@ -244,8 +283,15 @@ impl<'a> RequestValidator<'a> {
         if payload.cst.get("tenant").and_then(|v| v.as_str()) != Some(self.tenant) {
             return Err(QAuthError::InvalidProof);
         }
-        let grant_id = payload.cst.get("grant").and_then(|v| v.as_str())
-            .filter(|v| v.len() == 32 && v.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+        let grant_id = payload
+            .cst
+            .get("grant")
+            .and_then(|v| v.as_str())
+            .filter(|v| {
+                v.len() == 32
+                    && v.bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            })
             .ok_or(QAuthError::InvalidProof)?;
         let client_id = client.key_id();
         if token.binding.device_key != [0u8; 32] && bindings.device_key.is_none() {
@@ -262,25 +308,40 @@ impl<'a> RequestValidator<'a> {
         let expires = proof.verify(client, encoded_token, request)?;
 
         context.subject = Default::default();
-        context.subject.id = String::from_utf8(payload.sub.clone())
-            .map_err(|_| QAuthError::InvalidProof)?;
+        context.subject.id =
+            String::from_utf8(payload.sub.clone()).map_err(|_| QAuthError::InvalidProof)?;
         context.subject.attributes = payload.cst.clone();
-        context.subject.email = payload.cst.get("email")
-            .and_then(|v| v.as_str()).map(str::to_owned);
+        context.subject.email = payload
+            .cst
+            .get("email")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned);
         if let Some(roles) = payload.cst.get("roles").and_then(|v| v.as_array()) {
-            context.subject.roles = roles.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+            context.subject.roles = roles
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect();
         }
         if let Some(groups) = payload.cst.get("groups").and_then(|v| v.as_array()) {
-            context.subject.groups = groups.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+            context.subject.groups = groups
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect();
         }
         context.request.method = Some(request.method.to_owned());
         context.request.timestamp = Utc::now();
         if context.resource.path.is_empty() || context.request.action.is_empty() {
-            return Err(QAuthError::PolicyError("Missing trusted resource or action".into()));
+            return Err(QAuthError::PolicyError(
+                "Missing trusted resource or action".into(),
+            ));
         }
-        let policy = self.policies.get_policy(&payload.pol)
+        let policy = self
+            .policies
+            .get_policy(&payload.pol)
             .ok_or_else(|| QAuthError::PolicyError("Unregistered policy".into()))?;
-        if policy.issuer != payload.iss {return Err(QAuthError::PolicyError("Policy issuer mismatch".into()));}
+        if policy.issuer != payload.iss {
+            return Err(QAuthError::PolicyError("Policy issuer mismatch".into()));
+        }
         let decision = self.policies.evaluate(&payload.pol, &context)?;
         if decision.effect != Effect::Allow {
             return Err(QAuthError::PolicyError("Access denied".into()));
@@ -323,15 +384,20 @@ mod tests {
 
     impl RequestSecurityState for TestState {
         fn check_and_consume(&self, check: &SecurityCheck<'_>) -> Result<bool> {
-            Ok(self.0.lock().map_err(|_| QAuthError::InvalidProof)?
+            Ok(self
+                .0
+                .lock()
+                .map_err(|_| QAuthError::InvalidProof)?
                 .insert((check.client_id, check.nonce)))
         }
     }
 
     fn public(keys: &IssuerSigningKeys) -> IssuerVerifyingKeys {
         IssuerVerifyingKeys::from_bytes(
-            &keys.ed25519.public_key_bytes(), &keys.mldsa.public_key_bytes(),
-        ).unwrap()
+            &keys.ed25519.public_key_bytes(),
+            &keys.mldsa.public_key_bytes(),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -346,35 +412,111 @@ mod tests {
             .audience("https://api.example.com")
             .policy_ref("urn:qauth:policy:test")
             .claim("tenant", serde_json::json!("tenant-a"))
-            .claim("grant", serde_json::json!("0123456789abcdef0123456789abcdef"))
+            .claim(
+                "grant",
+                serde_json::json!("0123456789abcdef0123456789abcdef"),
+            )
             .hybrid_client(&client_public)
-            .build(&issuer, &enc).unwrap().encode();
+            .build(&issuer, &enc)
+            .unwrap()
+            .encode();
         let tokens = QTokenValidator::new(
-            public(&issuer), enc, "https://auth.example.com".into(), "https://api.example.com".into(),
+            public(&issuer),
+            enc,
+            "https://auth.example.com".into(),
+            "https://api.example.com".into(),
         );
         let mut policies = PolicyEngine::new();
-        policies.load_policy_json(r#"{
+        policies
+            .load_policy_json(
+                r#"{
             "id":"urn:qauth:policy:test","version":"2026-12-13",
             "issuer":"https://auth.example.com",
             "rules":[{"effect":"allow","resources":["projects/*"],"actions":["read"]}]
-        }"#).unwrap();
+        }"#,
+            )
+            .unwrap();
         let state = TestState::default();
         let gate = RequestValidator::new(&tokens, &policies, &state, "tenant-a").unwrap();
-        let input = RequestInput { method: "GET", target: "https://api.example.com/projects/1", body: None };
-        let proof = HybridRequestProof::create(&client, &token, &input).unwrap().encode();
+        let input = RequestInput {
+            method: "GET",
+            target: "https://api.example.com/projects/1",
+            body: None,
+        };
+        let proof = HybridRequestProof::create(&client, &token, &input)
+            .unwrap()
+            .encode();
         let mut context = EvaluationContext::default();
         context.resource.path = "projects/1".into();
         context.request.action = "read".into();
         let other = IssuerSigningKeys::generate();
-        assert!(gate.authorize(&token, &proof, &public(&other), &input, TrustedBindings::default(), context.clone()).is_err());
-        let changed = RequestInput { method: "GET", target: "https://api.example.com/projects/2", body: None };
-        assert!(gate.authorize(&token, &proof, &client_public, &changed, TrustedBindings::default(), context.clone()).is_err());
+        assert!(gate
+            .authorize(
+                &token,
+                &proof,
+                &public(&other),
+                &input,
+                TrustedBindings::default(),
+                context.clone()
+            )
+            .is_err());
+        let changed = RequestInput {
+            method: "GET",
+            target: "https://api.example.com/projects/2",
+            body: None,
+        };
+        assert!(gate
+            .authorize(
+                &token,
+                &proof,
+                &client_public,
+                &changed,
+                TrustedBindings::default(),
+                context.clone()
+            )
+            .is_err());
         let mut denied = context.clone();
         denied.request.action = "delete".into();
-        assert!(gate.authorize(&token, &proof, &client_public, &input, TrustedBindings::default(), denied).is_err());
+        assert!(gate
+            .authorize(
+                &token,
+                &proof,
+                &client_public,
+                &input,
+                TrustedBindings::default(),
+                denied
+            )
+            .is_err());
         let wrong_tenant = RequestValidator::new(&tokens, &policies, &state, "tenant-b").unwrap();
-        assert!(wrong_tenant.authorize(&token, &proof, &client_public, &input, TrustedBindings::default(), context.clone()).is_err());
-        assert!(gate.authorize(&token, &proof, &client_public, &input, TrustedBindings::default(), context.clone()).is_ok());
-        assert!(gate.authorize(&token, &proof, &client_public, &input, TrustedBindings::default(), context).is_err());
+        assert!(wrong_tenant
+            .authorize(
+                &token,
+                &proof,
+                &client_public,
+                &input,
+                TrustedBindings::default(),
+                context.clone()
+            )
+            .is_err());
+        assert!(gate
+            .authorize(
+                &token,
+                &proof,
+                &client_public,
+                &input,
+                TrustedBindings::default(),
+                context.clone()
+            )
+            .is_ok());
+        assert!(gate
+            .authorize(
+                &token,
+                &proof,
+                &client_public,
+                &input,
+                TrustedBindings::default(),
+                context
+            )
+            .is_err());
     }
 }

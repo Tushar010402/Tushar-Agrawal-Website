@@ -61,7 +61,9 @@ mod hex_serde {
     {
         let s = String::deserialize(deserializer)?;
         let bytes = hex::decode(s).map_err(serde::de::Error::custom)?;
-        bytes.try_into().map_err(|_| serde::de::Error::custom("Invalid length"))
+        bytes
+            .try_into()
+            .map_err(|_| serde::de::Error::custom("Invalid length"))
     }
 }
 
@@ -80,14 +82,8 @@ impl ProofOfPossession {
         let token_hash = sha256(token_bytes);
 
         // Create message to sign
-        let message = Self::create_signing_message(
-            timestamp,
-            &nonce,
-            method,
-            uri,
-            &body_hash,
-            &token_hash,
-        );
+        let message =
+            Self::create_signing_message(timestamp, &nonce, method, uri, &body_hash, &token_hash);
 
         // Sign the message
         let signature = signing_key.sign(&message);
@@ -172,12 +168,7 @@ impl NonceCache {
         }
     }
 
-    fn check_and_mark(
-        &mut self,
-        nonce: &[u8; NONCE_SIZE],
-        now_ms: u64,
-        expires_ms: u64,
-    ) -> bool {
+    fn check_and_mark(&mut self, nonce: &[u8; NONCE_SIZE], now_ms: u64, expires_ms: u64) -> bool {
         self.nonces.retain(|_, expiry| *expiry >= now_ms);
         if expires_ms < now_ms
             || self.nonces.contains_key(nonce)
@@ -224,9 +215,11 @@ impl ProofValidator {
             return Err(QAuthError::InvalidProof);
         }
         let max_age_ms = (self.max_clock_skew_seconds as u64) * 1000;
-        let now_ms = u64::try_from(Utc::now().timestamp_millis())
-            .map_err(|_| QAuthError::InvalidProof)?;
-        let expires_ms = proof.timestamp.checked_add(max_age_ms)
+        let now_ms =
+            u64::try_from(Utc::now().timestamp_millis()).map_err(|_| QAuthError::InvalidProof)?;
+        let expires_ms = proof
+            .timestamp
+            .checked_add(max_age_ms)
             .ok_or(QAuthError::InvalidProof)?;
         if now_ms.abs_diff(proof.timestamp) > max_age_ms {
             return Err(QAuthError::InvalidProof);
@@ -273,9 +266,12 @@ impl ProofValidator {
 
         // Atomically consume the verified nonce. Recheck freshness inside the
         // lock so a delayed verification cannot extend the acceptance window.
-        let mut cache = self.used_nonces.lock().map_err(|_| QAuthError::InvalidProof)?;
-        let now_ms = u64::try_from(Utc::now().timestamp_millis())
+        let mut cache = self
+            .used_nonces
+            .lock()
             .map_err(|_| QAuthError::InvalidProof)?;
+        let now_ms =
+            u64::try_from(Utc::now().timestamp_millis()).map_err(|_| QAuthError::InvalidProof)?;
         if now_ms.abs_diff(proof.timestamp) > max_age_ms
             || !cache.check_and_mark(&proof.nonce, now_ms, expires_ms)
         {
@@ -348,8 +344,12 @@ mod base64_serde {
         D: Deserializer<'de>,
     {
         let s = String::deserialize(deserializer)?;
-        let bytes = URL_SAFE_NO_PAD.decode(s).map_err(serde::de::Error::custom)?;
-        bytes.try_into().map_err(|_| serde::de::Error::custom("Invalid length"))
+        let bytes = URL_SAFE_NO_PAD
+            .decode(s)
+            .map_err(serde::de::Error::custom)?;
+        bytes
+            .try_into()
+            .map_err(|_| serde::de::Error::custom("Invalid length"))
     }
 }
 
@@ -487,10 +487,14 @@ mod tests {
         let validator = ProofValidator::new(&public_key).unwrap();
 
         // First use should succeed
-        assert!(validator.validate(&proof, "GET", "/api/resource", None, token).is_ok());
+        assert!(validator
+            .validate(&proof, "GET", "/api/resource", None, token)
+            .is_ok());
 
         // Second use (replay) should fail
-        assert!(validator.validate(&proof, "GET", "/api/resource", None, token).is_err());
+        assert!(validator
+            .validate(&proof, "GET", "/api/resource", None, token)
+            .is_err());
     }
 
     #[test]
@@ -500,9 +504,15 @@ mod tests {
         let proof = generator.create_proof("POST", "/api/resource", Some(b"body"), token);
         let validator = ProofValidator::new(&public_key).unwrap();
 
-        assert!(validator.validate(&proof, "POST", "/api/resource", Some(b"wrong"), token).is_err());
-        assert!(validator.validate(&proof, "POST", "/api/resource", Some(b"body"), token).is_ok());
-        assert!(validator.validate(&proof, "POST", "/api/resource", Some(b"body"), token).is_err());
+        assert!(validator
+            .validate(&proof, "POST", "/api/resource", Some(b"wrong"), token)
+            .is_err());
+        assert!(validator
+            .validate(&proof, "POST", "/api/resource", Some(b"body"), token)
+            .is_ok());
+        assert!(validator
+            .validate(&proof, "POST", "/api/resource", Some(b"body"), token)
+            .is_err());
     }
 
     #[test]
@@ -522,8 +532,12 @@ mod tests {
         let token = b"sample-qtoken-bytes";
         let proof = generator.create_proof("GET", "/api/resource", None, token);
         for skew in [-1, i64::MAX] {
-            let validator = ProofValidator::new(&public_key).unwrap().with_max_clock_skew(skew);
-            assert!(validator.validate(&proof, "GET", "/api/resource", None, token).is_err());
+            let validator = ProofValidator::new(&public_key)
+                .unwrap()
+                .with_max_clock_skew(skew);
+            assert!(validator
+                .validate(&proof, "GET", "/api/resource", None, token)
+                .is_err());
         }
     }
 

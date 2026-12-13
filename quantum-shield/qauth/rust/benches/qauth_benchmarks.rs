@@ -2,10 +2,10 @@
 //!
 //! Run with: cargo bench
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion, BenchmarkId};
+use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
 use qauth::{
     crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys},
-    policy::{EvaluationContext, PolicyEngine, ResourceContext, RequestContext, SubjectContext},
+    policy::{EvaluationContext, PolicyEngine, RequestContext, ResourceContext, SubjectContext},
     proof::{ProofGenerator, ProofValidator},
     token::{QToken, QTokenBuilder},
 };
@@ -15,21 +15,15 @@ fn bench_key_generation(c: &mut Criterion) {
     let mut group = c.benchmark_group("key_generation");
 
     group.bench_function("issuer_signing_keys", |b| {
-        b.iter(|| {
-            black_box(IssuerSigningKeys::generate())
-        })
+        b.iter(|| black_box(IssuerSigningKeys::generate()))
     });
 
     group.bench_function("encryption_key", |b| {
-        b.iter(|| {
-            black_box(EncryptionKey::generate())
-        })
+        b.iter(|| black_box(EncryptionKey::generate()))
     });
 
     group.bench_function("proof_generator", |b| {
-        b.iter(|| {
-            black_box(ProofGenerator::generate())
-        })
+        b.iter(|| black_box(ProofGenerator::generate()))
     });
 
     group.finish();
@@ -117,7 +111,8 @@ fn bench_token_validation(c: &mut Criterion) {
     let verifying_keys = IssuerVerifyingKeys::from_bytes(
         &signing_keys.ed25519.public_key_bytes(),
         &signing_keys.mldsa.public_key_bytes(),
-    ).unwrap();
+    )
+    .unwrap();
 
     let mut group = c.benchmark_group("token_validation");
 
@@ -169,12 +164,7 @@ fn bench_proof_of_possession(c: &mut Criterion) {
     // Create proof (no body)
     group.bench_function("create_proof_no_body", |b| {
         b.iter(|| {
-            let proof = proof_generator.create_proof(
-                "GET",
-                "/api/resource",
-                None,
-                token,
-            );
+            let proof = proof_generator.create_proof("GET", "/api/resource", None, token);
             black_box(proof)
         })
     });
@@ -183,12 +173,7 @@ fn bench_proof_of_possession(c: &mut Criterion) {
     let body = b"request body content here for testing purposes";
     group.bench_function("create_proof_with_body", |b| {
         b.iter(|| {
-            let proof = proof_generator.create_proof(
-                "POST",
-                "/api/resource",
-                Some(body),
-                token,
-            );
+            let proof = proof_generator.create_proof("POST", "/api/resource", Some(body), token);
             black_box(proof)
         })
     });
@@ -200,13 +185,9 @@ fn bench_proof_of_possession(c: &mut Criterion) {
 
     group.bench_function("validate_proof", |b| {
         b.iter(|| {
-            proof_validator.validate(
-                &decoded_proof,
-                "POST",
-                "/api/resource",
-                Some(body),
-                token,
-            ).unwrap();
+            proof_validator
+                .validate(&decoded_proof, "POST", "/api/resource", Some(body), token)
+                .unwrap();
         })
     });
 
@@ -289,7 +270,9 @@ fn bench_policy_evaluation(c: &mut Criterion) {
         };
 
         b.iter(|| {
-            let result = engine.evaluate("urn:qauth:policy:api-access", &context).unwrap();
+            let result = engine
+                .evaluate("urn:qauth:policy:api-access", &context)
+                .unwrap();
             black_box(result)
         })
     });
@@ -317,7 +300,9 @@ fn bench_policy_evaluation(c: &mut Criterion) {
         };
 
         b.iter(|| {
-            let result = engine.evaluate("urn:qauth:policy:api-access", &context).unwrap();
+            let result = engine
+                .evaluate("urn:qauth:policy:api-access", &context)
+                .unwrap();
             black_box(result)
         })
     });
@@ -341,7 +326,9 @@ fn bench_policy_evaluation(c: &mut Criterion) {
         };
 
         b.iter(|| {
-            let result = engine.evaluate("urn:qauth:policy:api-access", &context).unwrap();
+            let result = engine
+                .evaluate("urn:qauth:policy:api-access", &context)
+                .unwrap();
             black_box(result)
         })
     });
@@ -385,7 +372,8 @@ fn bench_throughput(c: &mut Criterion) {
             let decoded = base64::Engine::decode(
                 &base64::engine::general_purpose::URL_SAFE_NO_PAD,
                 &token_string,
-            ).unwrap();
+            )
+            .unwrap();
             black_box(decoded)
         })
     });

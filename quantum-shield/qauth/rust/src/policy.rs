@@ -478,9 +478,13 @@ impl PolicyEngine {
             }
         }
 
-        if policy.extends.is_some() || policy.defaults.effect != Effect::Deny
-            || !policy.defaults.require_explicit_allow {
-            return Err(QAuthError::PolicyError("Unsupported policy defaults or inheritance".into()));
+        if policy.extends.is_some()
+            || policy.defaults.effect != Effect::Deny
+            || !policy.defaults.require_explicit_allow
+        {
+            return Err(QAuthError::PolicyError(
+                "Unsupported policy defaults or inheritance".into(),
+            ));
         }
 
         // Sort rules by priority (descending)
@@ -494,11 +498,17 @@ impl PolicyEngine {
             if self.matches_rule(rule, context)? {
                 let mut result = match rule.effect {
                     Effect::Allow => EvaluationResult::allow(rule.id.clone()),
-                    Effect::Deny => EvaluationResult::deny("Denied by policy rule", rule.id.clone()),
+                    Effect::Deny => {
+                        EvaluationResult::deny("Denied by policy rule", rule.id.clone())
+                    },
                 };
                 result.audit = rule.audit.clone();
-                if rule.effect == Effect::Deny { return Ok(result); }
-                if allowed.is_none() { allowed = Some(result); }
+                if rule.effect == Effect::Deny {
+                    return Ok(result);
+                }
+                if allowed.is_none() {
+                    allowed = Some(result);
+                }
             }
         }
         Ok(allowed.unwrap_or_else(EvaluationResult::default_deny))
@@ -548,7 +558,11 @@ impl PolicyEngine {
     }
 
     /// Check all conditions
-    fn matches_conditions(&self, conditions: &Conditions, context: &EvaluationContext) -> Result<bool> {
+    fn matches_conditions(
+        &self,
+        conditions: &Conditions,
+        context: &EvaluationContext,
+    ) -> Result<bool> {
         // Time condition
         if let Some(ref time_cond) = conditions.time {
             if !self.matches_time_condition(time_cond, &context.request.timestamp)? {
@@ -583,9 +597,13 @@ impl PolicyEngine {
             if !relationship.of_resource || relationship.subject_is != "owner" {
                 return Err(QAuthError::PolicyError("Unsupported relationship".into()));
             }
-            let owner = context.resource.owner.as_ref()
-                .ok_or_else(|| QAuthError::PolicyError("Missing trusted resource owner".into()))?;
-            if owner != &context.subject.id { return Ok(false); }
+            let owner =
+                context.resource.owner.as_ref().ok_or_else(|| {
+                    QAuthError::PolicyError("Missing trusted resource owner".into())
+                })?;
+            if owner != &context.subject.id {
+                return Ok(false);
+            }
         }
         // Custom conditions
         for (key, cond) in &conditions.custom {
@@ -604,7 +622,9 @@ impl PolicyEngine {
         timestamp: &DateTime<Utc>,
     ) -> Result<bool> {
         if cond.not_holidays || cond.timezone.as_deref().is_some_and(|tz| tz != "UTC") {
-            return Err(QAuthError::PolicyError("Unsupported holiday or timezone condition".into()));
+            return Err(QAuthError::PolicyError(
+                "Unsupported holiday or timezone condition".into(),
+            ));
         }
         let time = timestamp.time();
 
@@ -647,53 +667,89 @@ impl PolicyEngine {
     }
 
     /// Check IP conditions with exact IPv4/IPv6 prefix matching.
-    fn matches_ip_condition(&self, cond: &IpCondition, context: &EvaluationContext) -> Result<bool> {
-        if cond.require_vpn && !context.request.is_vpn { return Ok(false); }
+    fn matches_ip_condition(
+        &self,
+        cond: &IpCondition,
+        context: &EvaluationContext,
+    ) -> Result<bool> {
+        if cond.require_vpn && !context.request.is_vpn {
+            return Ok(false);
+        }
         if !cond.geo_allow.is_empty() || !cond.geo_deny.is_empty() {
-            let country = context.request.geo_country.as_ref()
+            let country = context
+                .request
+                .geo_country
+                .as_ref()
                 .ok_or_else(|| QAuthError::PolicyError("Missing trusted geography".into()))?;
             if cond.geo_deny.contains(country)
-                || (!cond.geo_allow.is_empty() && !cond.geo_allow.contains(country)) {
+                || (!cond.geo_allow.is_empty() && !cond.geo_allow.contains(country))
+            {
                 return Ok(false);
             }
         }
         if !cond.allow_ranges.is_empty() || !cond.deny_ranges.is_empty() {
-            let ip = context.request.ip.as_deref().and_then(|v| IpAddr::from_str(v).ok())
+            let ip = context
+                .request
+                .ip
+                .as_deref()
+                .and_then(|v| IpAddr::from_str(v).ok())
                 .ok_or_else(|| QAuthError::PolicyError("Missing trusted IP".into()))?;
             let mut denied = false;
             let mut allowed = cond.allow_ranges.is_empty();
-            for range in &cond.deny_ranges { denied |= Self::ip_in_range(&ip,range)?; }
-            for range in &cond.allow_ranges { allowed |= Self::ip_in_range(&ip,range)?; }
-            if denied || !allowed { return Ok(false); }
+            for range in &cond.deny_ranges {
+                denied |= Self::ip_in_range(&ip, range)?;
+            }
+            for range in &cond.allow_ranges {
+                allowed |= Self::ip_in_range(&ip, range)?;
+            }
+            if denied || !allowed {
+                return Ok(false);
+            }
         }
         Ok(true)
     }
 
     fn ip_in_range(ip: &IpAddr, range: &str) -> Result<bool> {
         let bad = || QAuthError::PolicyError("Invalid CIDR condition".into());
-        let (network,prefix)=match range.split_once('/') {
-            Some((network,prefix)) => (IpAddr::from_str(network).map_err(|_|bad())?,
-                Some(prefix.parse::<u32>().map_err(|_|bad())?)),
-            None => (IpAddr::from_str(range).map_err(|_|bad())?,None),
+        let (network, prefix) = match range.split_once('/') {
+            Some((network, prefix)) => (
+                IpAddr::from_str(network).map_err(|_| bad())?,
+                Some(prefix.parse::<u32>().map_err(|_| bad())?),
+            ),
+            None => (IpAddr::from_str(range).map_err(|_| bad())?, None),
         };
-        let width=if network.is_ipv4(){32}else{128};
-        let prefix=prefix.unwrap_or(width);
-        if prefix>width { return Err(bad()); }
-        match (ip,network) {
-            (IpAddr::V4(address),IpAddr::V4(network)) => {
-                let mask=if prefix==0{0}else{u32::MAX << (32-prefix)};
-                Ok((u32::from(*address)&mask)==(u32::from(network)&mask))
+        let width = if network.is_ipv4() { 32 } else { 128 };
+        let prefix = prefix.unwrap_or(width);
+        if prefix > width {
+            return Err(bad());
+        }
+        match (ip, network) {
+            (IpAddr::V4(address), IpAddr::V4(network)) => {
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    u32::MAX << (32 - prefix)
+                };
+                Ok((u32::from(*address) & mask) == (u32::from(network) & mask))
             },
-            (IpAddr::V6(address),IpAddr::V6(network)) => {
-                let mask=if prefix==0{0}else{u128::MAX << (128-prefix)};
-                Ok((u128::from(*address)&mask)==(u128::from(network)&mask))
+            (IpAddr::V6(address), IpAddr::V6(network)) => {
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    u128::MAX << (128 - prefix)
+                };
+                Ok((u128::from(*address) & mask) == (u128::from(network) & mask))
             },
-            _=>Ok(false),
+            _ => Ok(false),
         }
     }
 
     /// Check device condition
-    fn matches_device_condition(&self, cond: &DeviceCondition, context: &EvaluationContext) -> bool {
+    fn matches_device_condition(
+        &self,
+        cond: &DeviceCondition,
+        context: &EvaluationContext,
+    ) -> bool {
         // Check device type
         if !cond.types.is_empty() {
             if let Some(ref dt) = context.request.device_type {
@@ -749,7 +805,9 @@ impl PolicyEngine {
 
         // Check MFA method
         if !cond.methods.is_empty() {
-            if !context.request.mfa_verified { return false; }
+            if !context.request.mfa_verified {
+                return false;
+            }
             if let Some(ref method) = context.request.mfa_method {
                 if !cond.methods.iter().any(|m| m.eq_ignore_ascii_case(method)) {
                     return false;
@@ -761,10 +819,16 @@ impl PolicyEngine {
 
         // Check MFA age
         if let Some(max_age) = cond.max_age_minutes {
-            if !context.request.mfa_verified || max_age < 0 { return false; }
-            let Some(mfa_time) = context.request.mfa_time else { return false; };
+            if !context.request.mfa_verified || max_age < 0 {
+                return false;
+            }
+            let Some(mfa_time) = context.request.mfa_time else {
+                return false;
+            };
             let age = (context.request.timestamp - mfa_time).num_seconds();
-            if age < 0 || age > i64::from(max_age)*60 { return false; }
+            if age < 0 || age > i64::from(max_age) * 60 {
+                return false;
+            }
         }
 
         // Check step-up requirements
@@ -788,23 +852,29 @@ impl PolicyEngine {
             .attributes
             .get(key)
             .cloned()
-            .ok_or_else(|| QAuthError::PolicyError("Missing authenticated policy attribute".into()))?;
+            .ok_or_else(|| {
+                QAuthError::PolicyError("Missing authenticated policy attribute".into())
+            })?;
 
         match cond {
             CustomCondition::Eq { eq } => Ok(&value == eq),
             CustomCondition::Ne { ne } => Ok(&value != ne),
-            CustomCondition::Gt { gt } => {
-                Ok(self.compare_values(&value, gt).map(|o| o > 0).unwrap_or(false))
-            }
-            CustomCondition::Gte { gte } => {
-                Ok(self.compare_values(&value, gte).map(|o| o >= 0).unwrap_or(false))
-            }
-            CustomCondition::Lt { lt } => {
-                Ok(self.compare_values(&value, lt).map(|o| o < 0).unwrap_or(false))
-            }
-            CustomCondition::Lte { lte } => {
-                Ok(self.compare_values(&value, lte).map(|o| o <= 0).unwrap_or(false))
-            }
+            CustomCondition::Gt { gt } => Ok(self
+                .compare_values(&value, gt)
+                .map(|o| o > 0)
+                .unwrap_or(false)),
+            CustomCondition::Gte { gte } => Ok(self
+                .compare_values(&value, gte)
+                .map(|o| o >= 0)
+                .unwrap_or(false)),
+            CustomCondition::Lt { lt } => Ok(self
+                .compare_values(&value, lt)
+                .map(|o| o < 0)
+                .unwrap_or(false)),
+            CustomCondition::Lte { lte } => Ok(self
+                .compare_values(&value, lte)
+                .map(|o| o <= 0)
+                .unwrap_or(false)),
             CustomCondition::In { r#in } => Ok(r#in.contains(&value)),
             CustomCondition::NotIn { not_in } => Ok(!not_in.contains(&value)),
             CustomCondition::Contains { contains } => {
@@ -813,7 +883,7 @@ impl PolicyEngine {
                 } else {
                     Ok(false)
                 }
-            }
+            },
             CustomCondition::Matches { matches } => {
                 if let serde_json::Value::String(s) = &value {
                     let re = regex::Regex::new(matches)
@@ -822,7 +892,7 @@ impl PolicyEngine {
                 } else {
                     Ok(false)
                 }
-            }
+            },
         }
     }
 
@@ -832,8 +902,14 @@ impl PolicyEngine {
             (serde_json::Value::Number(a), serde_json::Value::Number(b)) => {
                 let a = a.as_f64()?;
                 let b = b.as_f64()?;
-                Some(if a < b { -1 } else if a > b { 1 } else { 0 })
-            }
+                Some(if a < b {
+                    -1
+                } else if a > b {
+                    1
+                } else {
+                    0
+                })
+            },
             (serde_json::Value::String(a), serde_json::Value::String(b)) => Some(a.cmp(b) as i32),
             _ => None,
         }
@@ -1064,7 +1140,9 @@ mod tests {
             ..Default::default()
         };
 
-        let result = engine.evaluate("urn:qauth:policy:mfa-test", &context_no_mfa).unwrap();
+        let result = engine
+            .evaluate("urn:qauth:policy:mfa-test", &context_no_mfa)
+            .unwrap();
         assert_eq!(result.effect, Effect::Deny);
 
         // With MFA
@@ -1083,7 +1161,9 @@ mod tests {
             ..Default::default()
         };
 
-        let result = engine.evaluate("urn:qauth:policy:mfa-test", &context_with_mfa).unwrap();
+        let result = engine
+            .evaluate("urn:qauth:policy:mfa-test", &context_with_mfa)
+            .unwrap();
         assert_eq!(result.effect, Effect::Allow);
     }
 
@@ -1138,7 +1218,9 @@ mod tests {
             ..Default::default()
         };
 
-        let result = engine.evaluate("urn:qauth:policy:custom-test", &context).unwrap();
+        let result = engine
+            .evaluate("urn:qauth:policy:custom-test", &context)
+            .unwrap();
         assert_eq!(result.effect, Effect::Allow);
     }
 }
@@ -1148,21 +1230,23 @@ mod hardened_policy_tests {
     use super::*;
     #[test]
     fn exact_prefixes_and_invalid_prefixes() {
-        let ip:IpAddr="192.168.4.17".parse().unwrap();
-        assert!(PolicyEngine::ip_in_range(&ip,"192.168.4.0/24").unwrap());
-        assert!(!PolicyEngine::ip_in_range(&ip,"192.168.5.0/24").unwrap());
-        assert!(PolicyEngine::ip_in_range(&ip,"0.0.0.0/0").unwrap());
-        assert!(PolicyEngine::ip_in_range(&ip,"192.168.4.0/33").is_err());
-        let ip:IpAddr="2001:db8::1".parse().unwrap();
-        assert!(PolicyEngine::ip_in_range(&ip,"2001:db8::/32").unwrap());
-        assert!(!PolicyEngine::ip_in_range(&ip,"2001:db9::/32").unwrap());
+        let ip: IpAddr = "192.168.4.17".parse().unwrap();
+        assert!(PolicyEngine::ip_in_range(&ip, "192.168.4.0/24").unwrap());
+        assert!(!PolicyEngine::ip_in_range(&ip, "192.168.5.0/24").unwrap());
+        assert!(PolicyEngine::ip_in_range(&ip, "0.0.0.0/0").unwrap());
+        assert!(PolicyEngine::ip_in_range(&ip, "192.168.4.0/33").is_err());
+        let ip: IpAddr = "2001:db8::1".parse().unwrap();
+        assert!(PolicyEngine::ip_in_range(&ip, "2001:db8::/32").unwrap());
+        assert!(!PolicyEngine::ip_in_range(&ip, "2001:db9::/32").unwrap());
     }
     #[test]
     fn explicit_denial_overrides_priority() {
-        let mut e=PolicyEngine::new();
+        let mut e = PolicyEngine::new();
         e.load_policy_json(r#"{"id":"p","version":"v1","issuer":"i","rules":[{"effect":"allow","resources":["*"],"actions":["*"],"priority":99},{"effect":"deny","resources":["*"],"actions":["*"],"priority":0}]}"#).unwrap();
-        let mut c=EvaluationContext::default();c.resource.path="resource".into();c.request.action="read".into();
-        assert_eq!(e.evaluate("p",&c).unwrap().effect,Effect::Deny);
+        let mut c = EvaluationContext::default();
+        c.resource.path = "resource".into();
+        c.request.action = "read".into();
+        assert_eq!(e.evaluate("p", &c).unwrap().effect, Effect::Deny);
         assert!(e.load_policy_json(r#"{"id":"p","version":"v1","issuer":"i","rules":[{"effect":"allow","resources":["*"],"actions":["*"],"conditions":{"misspelled_constraint":true}}]}"#).is_err());
     }
 }

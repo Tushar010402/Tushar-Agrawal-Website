@@ -96,7 +96,9 @@ impl WasmProofGenerator {
         token: &str,
     ) -> Result<String, JsError> {
         let body_ref = body.as_deref();
-        let proof = self.generator.create_proof(method, uri, body_ref, token.as_bytes());
+        let proof = self
+            .generator
+            .create_proof(method, uri, body_ref, token.as_bytes());
         proof.encode().map_err(|e| JsError::new(&e.to_string()))
     }
 }

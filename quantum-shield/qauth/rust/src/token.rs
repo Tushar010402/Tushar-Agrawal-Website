@@ -20,10 +20,10 @@ pub const QTOKEN_VERSION: u8 = 0x03;
 const TOKEN_SIGNATURE_DOMAIN: &[u8] = b"QAuth/QToken/v3/signature\0";
 const TOKEN_AAD_DOMAIN: &[u8] = b"QAuth/QToken/v3/aad\0";
 const MAX_ENCRYPTED_PAYLOAD_SIZE: usize = u16::MAX as usize;
-const AEAD_OVERHEAD: usize = crate::crypto::XCHACHA20_NONCE_SIZE
-    + crate::crypto::XCHACHA20_TAG_SIZE;
-const MAX_TOKEN_SIZE: usize = HEADER_SIZE + 2 + MAX_ENCRYPTED_PAYLOAD_SIZE
-    + DUAL_SIGNATURE_SIZE + PROOF_BINDING_SIZE;
+const AEAD_OVERHEAD: usize =
+    crate::crypto::XCHACHA20_NONCE_SIZE + crate::crypto::XCHACHA20_TAG_SIZE;
+const MAX_TOKEN_SIZE: usize =
+    HEADER_SIZE + 2 + MAX_ENCRYPTED_PAYLOAD_SIZE + DUAL_SIGNATURE_SIZE + PROOF_BINDING_SIZE;
 const MAX_ENCODED_TOKEN_SIZE: usize = (MAX_TOKEN_SIZE * 4 + 2) / 3;
 
 /// Header size in bytes (fixed)
@@ -250,7 +250,9 @@ impl ProofBinding {
     /// Deserialize from bytes
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         if bytes.len() != PROOF_BINDING_SIZE {
-            return Err(QAuthError::InvalidInput("Invalid proof binding length".into()));
+            return Err(QAuthError::InvalidInput(
+                "Invalid proof binding length".into(),
+            ));
         }
 
         let device_key: [u8; 32] = bytes[0..32].try_into().unwrap();
@@ -279,9 +281,7 @@ pub struct QToken {
 
 impl QToken {
     fn associated_data(header: &QTokenHeader, binding: &ProofBinding) -> Vec<u8> {
-        let mut aad = Vec::with_capacity(
-            TOKEN_AAD_DOMAIN.len() + HEADER_SIZE + PROOF_BINDING_SIZE,
-        );
+        let mut aad = Vec::with_capacity(TOKEN_AAD_DOMAIN.len() + HEADER_SIZE + PROOF_BINDING_SIZE);
         aad.extend_from_slice(TOKEN_AAD_DOMAIN);
         aad.extend_from_slice(&header.to_bytes());
         aad.extend_from_slice(&binding.to_bytes());
@@ -297,11 +297,12 @@ impl QToken {
         let len = u16::try_from(encrypted.len())
             .map_err(|_| QAuthError::InvalidInput("Encrypted payload too large".into()))?;
         if encrypted.len() < AEAD_OVERHEAD {
-            return Err(QAuthError::InvalidInput("Encrypted payload too short".into()));
+            return Err(QAuthError::InvalidInput(
+                "Encrypted payload too short".into(),
+            ));
         }
         let mut message = Vec::with_capacity(
-            TOKEN_SIGNATURE_DOMAIN.len() + HEADER_SIZE + 2 + encrypted.len()
-                + PROOF_BINDING_SIZE,
+            TOKEN_SIGNATURE_DOMAIN.len() + HEADER_SIZE + 2 + encrypted.len() + PROOF_BINDING_SIZE,
         );
         message.extend_from_slice(TOKEN_SIGNATURE_DOMAIN);
         message.extend_from_slice(&header.to_bytes());
@@ -357,7 +358,8 @@ impl QToken {
 
         let encrypted_len = encrypted_bytes.len() as u16;
 
-        let total_size = HEADER_SIZE + 2 + encrypted_bytes.len() + signature_bytes.len() + PROOF_BINDING_SIZE;
+        let total_size =
+            HEADER_SIZE + 2 + encrypted_bytes.len() + signature_bytes.len() + PROOF_BINDING_SIZE;
         let mut bytes = Vec::with_capacity(total_size);
 
         // Header
@@ -446,14 +448,12 @@ impl QToken {
         }
 
         // Use the identical transcript as issuance, including every binding byte.
-        let message = Self::signature_message(
-            &self.header,
-            &self.encrypted_payload,
-            &self.binding,
-        )?;
+        let message =
+            Self::signature_message(&self.header, &self.encrypted_payload, &self.binding)?;
 
         // Verify dual signature
-        verifying_keys.verify(&message, &self.signature)
+        verifying_keys
+            .verify(&message, &self.signature)
             .map_err(|_| ErrorCode::SignatureFailed)?;
 
         Ok(())
@@ -473,7 +473,11 @@ impl QToken {
     }
 
     /// Verify binding against provided keys
-    pub fn verify_binding(&self, client_key: &[u8; 32], device_key: Option<&[u8; 32]>) -> Result<()> {
+    pub fn verify_binding(
+        &self,
+        client_key: &[u8; 32],
+        device_key: Option<&[u8; 32]>,
+    ) -> Result<()> {
         // Verify client key binding
         let expected_client_hash = sha256(client_key);
         if !crate::crypto::constant_time_eq(&self.binding.client_key, &expected_client_hash) {
@@ -624,7 +628,13 @@ impl QTokenBuilder {
 
         let binding = ProofBinding::new(self.device_key, self.client_key, self.ip_hash);
 
-        QToken::create(self.token_type, &payload, binding, signing_keys, encryption_key)
+        QToken::create(
+            self.token_type,
+            &payload,
+            binding,
+            signing_keys,
+            encryption_key,
+        )
     }
 }
 
@@ -704,11 +714,15 @@ impl QTokenValidator {
             return Err(ErrorCode::TokenNotYetValid.into());
         }
 
-        if payload.exp <= payload.iat || payload.exp <= payload.nbf
-            || payload.sub.is_empty() || payload.pol.is_empty()
+        if payload.exp <= payload.iat
+            || payload.exp <= payload.nbf
+            || payload.sub.is_empty()
+            || payload.pol.is_empty()
             || token.binding.client_key == [0u8; 32]
         {
-            return Err(QAuthError::InvalidInput("Invalid required token claims or binding".into()));
+            return Err(QAuthError::InvalidInput(
+                "Invalid required token claims or binding".into(),
+            ));
         }
 
         // 5. Verify issuer
@@ -875,7 +889,10 @@ mod tests {
             .audience("https://api.example.com")
             .policy_ref("urn:qauth:policy:default")
             .client_key(b"test-client")
-            .claim("large", serde_json::json!("x".repeat(MAX_ENCRYPTED_PAYLOAD_SIZE)))
+            .claim(
+                "large",
+                serde_json::json!("x".repeat(MAX_ENCRYPTED_PAYLOAD_SIZE)),
+            )
             .build(&signing_keys, &encryption_key);
         assert!(result.is_err());
     }
@@ -916,7 +933,8 @@ mod tests {
         let verifying_keys = IssuerVerifyingKeys::from_bytes(
             &signing_keys.ed25519.public_key_bytes(),
             &signing_keys.mldsa.public_key_bytes(),
-        ).unwrap();
+        )
+        .unwrap();
         let validator = QTokenValidator::new(
             verifying_keys,
             EncryptionKey::from_bytes(encryption_key.to_bytes()),
@@ -931,7 +949,8 @@ mod tests {
                 .audience("https://api.example.com")
                 .policy_ref("urn:qauth:policy:default")
                 .client_key(b"client-key")
-                .build(&signing_keys, &encryption_key).unwrap();
+                .build(&signing_keys, &encryption_key)
+                .unwrap();
             assert!(validator.validate(&token).is_err());
             assert!(validator.validate_for_type(&token, token_type).is_ok());
         }
@@ -966,7 +985,9 @@ mod tests {
         let result = validator.validate(&token);
         assert!(matches!(
             result,
-            Err(QAuthError::TokenValidation { code: ErrorCode::InvalidAudience })
+            Err(QAuthError::TokenValidation {
+                code: ErrorCode::InvalidAudience
+            })
         ));
     }
 
@@ -1000,7 +1021,9 @@ mod tests {
         let result = validator.validate(&token);
         assert!(matches!(
             result,
-            Err(QAuthError::TokenValidation { code: ErrorCode::TokenExpired })
+            Err(QAuthError::TokenValidation {
+                code: ErrorCode::TokenExpired
+            })
         ));
     }
 }

@@ -291,7 +291,9 @@ impl RevocationBloomFilter {
         let num_u64s = (size_bits + 63) / 64;
 
         if bytes.len() < 8 + num_u64s * 8 {
-            return Err(QAuthError::InvalidInput("Bloom filter data too short".into()));
+            return Err(QAuthError::InvalidInput(
+                "Bloom filter data too short".into(),
+            ));
         }
 
         let mut bits = Vec::with_capacity(num_u64s);
@@ -429,7 +431,8 @@ impl RevocationChecker {
             if let Some(ref bf) = *filter {
                 if !bf.might_contain(revocation_id) {
                     // Definitely not revoked
-                    self.cache.set(*revocation_id, RevocationStatus::not_revoked());
+                    self.cache
+                        .set(*revocation_id, RevocationStatus::not_revoked());
                     return Ok(false);
                 }
             }
@@ -479,11 +482,14 @@ impl RevocationChecker {
         self.store.revoke(entry)?;
 
         // Invalidate cache for this token
-        self.cache.set(revocation_id, RevocationStatus {
-            revoked: true,
-            revoked_at: Some(Utc::now()),
-            reason: None,
-        });
+        self.cache.set(
+            revocation_id,
+            RevocationStatus {
+                revoked: true,
+                revoked_at: Some(Utc::now()),
+                reason: None,
+            },
+        );
 
         Ok(())
     }
@@ -609,7 +615,9 @@ mod tests {
         let token_iat = Utc::now() - Duration::minutes(5);
 
         // Token issued before revocation, not revoked yet
-        assert!(!checker.is_token_revoked(&revocation_id, subject_id, token_iat).unwrap());
+        assert!(!checker
+            .is_token_revoked(&revocation_id, subject_id, token_iat)
+            .unwrap());
 
         // Revoke all tokens for subject
         checker
@@ -617,7 +625,9 @@ mod tests {
             .unwrap();
 
         // Old token should now be revoked
-        assert!(checker.is_token_revoked(&revocation_id, subject_id, token_iat).unwrap());
+        assert!(checker
+            .is_token_revoked(&revocation_id, subject_id, token_iat)
+            .unwrap());
 
         // New token (issued after revocation) would not be affected
         let new_token_iat = Utc::now() + Duration::seconds(1);

@@ -49,13 +49,18 @@ fn new_refresh() -> Result<(Zeroizing<String>, [u8; 32])> {
     Ok((encoded, digest))
 }
 
-fn session_transcript(tenant: &str, issuer: &str, request: &SessionRequest<'_>,
-    operation: SessionOperation) -> Result<Zeroizing<Vec<u8>>>
-{
+fn session_transcript(
+    tenant: &str,
+    issuer: &str,
+    request: &SessionRequest<'_>,
+    operation: SessionOperation,
+) -> Result<Zeroizing<Vec<u8>>> {
     application_id(request.application_id)?;
     let mut data = Zeroizing::new(SESSION_DOMAIN.to_vec());
     for field in [tenant, issuer, request.application_id, operation.purpose()] {
-        if field.is_empty() || field.len() > 2048 { return Err(denied()); }
+        if field.is_empty() || field.len() > 2048 {
+            return Err(denied());
+        }
         data.extend_from_slice(&(field.len() as u32).to_be_bytes());
         data.extend_from_slice(field.as_bytes());
     }
@@ -67,18 +72,34 @@ fn session_transcript(tenant: &str, issuer: &str, request: &SessionRequest<'_>,
 /// Logout uses the configured token endpoint as its semantic proof target,
 /// with a distinct signed operation. The HTTP adapter must bind that endpoint.
 pub fn create_session_proof(
-    client: &IssuerSigningKeys, tenant: &str, issuer: &str, token_endpoint: &str,
-    request: &SessionRequest<'_>, operation: SessionOperation,
+    client: &IssuerSigningKeys,
+    tenant: &str,
+    issuer: &str,
+    token_endpoint: &str,
+    request: &SessionRequest<'_>,
+    operation: SessionOperation,
 ) -> Result<String> {
     https_uri(token_endpoint, 2048)?;
     let data = session_transcript(tenant, issuer, request, operation)?;
-    let input = RequestInput { method: "POST", target: token_endpoint, body: Some(&data[..]) };
+    let input = RequestInput {
+        method: "POST",
+        target: token_endpoint,
+        body: Some(&data[..]),
+    };
     Ok(HybridRequestProof::create(client, operation.purpose(), &input)?.encode())
 }
 
 pub(super) fn insert_initial_session(
-    tx: &mut Transaction<'_>, tenant: &str, issuer: &str, grant: &str,
-    app: &str, redirect: &str, audience: &str, policy: &str, now: i64, absolute: i64,
+    tx: &mut Transaction<'_>,
+    tenant: &str,
+    issuer: &str,
+    grant: &str,
+    app: &str,
+    redirect: &str,
+    audience: &str,
+    policy: &str,
+    now: i64,
+    absolute: i64,
 ) -> Result<Zeroizing<String>> {
     let idle = now.checked_add(IDLE_TTL).ok_or_else(denied)?.min(absolute);
     let (secret, digest) = new_refresh()?;
@@ -86,13 +107,17 @@ pub(super) fn insert_initial_session(
         "INSERT INTO qauth_security.grant_sessions
         (tenant,issuer,grant_id,application_id,redirect_uri,audience,policy_ref,idle_expires_at)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
-        &[&tenant,&issuer,&grant,&app,&redirect,&audience,&policy,&idle],
-    ).map_err(database_error)?;
+        &[
+            &tenant, &issuer, &grant, &app, &redirect, &audience, &policy, &idle,
+        ],
+    )
+    .map_err(database_error)?;
     tx.execute(
         "INSERT INTO qauth_security.refresh_secrets
         (tenant,issuer,secret_digest,grant_id,issued_at,expires_at) VALUES($1,$2,$3,$4,$5,$6)",
-        &[&tenant,&issuer,&&digest[..],&grant,&now,&idle],
-    ).map_err(database_error)?;
+        &[&tenant, &issuer, &&digest[..], &grant, &now, &idle],
+    )
+    .map_err(database_error)?;
     Ok(secret)
 }
 
@@ -112,28 +137,43 @@ impl<'a> AuthorizationService<'a> {
     /// Rotate a refresh secret. A newly signed use of an already consumed
     /// refresh secret revokes the whole family; a replay of the identical
     /// proof nonce is rejected without revoking a legitimate session.
-    pub fn refresh(&self, request: &SessionRequest<'_>, client: &IssuerVerifyingKeys,
-        proof: &str) -> Result<IssuedAccessToken>
-    {
+    pub fn refresh(
+        &self,
+        request: &SessionRequest<'_>,
+        client: &IssuerVerifyingKeys,
+        proof: &str,
+    ) -> Result<IssuedAccessToken> {
         self.session_operation(request, client, proof, SessionOperation::Refresh)?
             .ok_or_else(denied)
     }
 
     /// Sender-constrained logout. Revokes all access and refresh credentials
     /// belonging to the grant. A successful response contains no secret.
-    pub fn logout(&self, request: &SessionRequest<'_>, client: &IssuerVerifyingKeys,
-        proof: &str) -> Result<()> {
+    pub fn logout(
+        &self,
+        request: &SessionRequest<'_>,
+        client: &IssuerVerifyingKeys,
+        proof: &str,
+    ) -> Result<()> {
         self.session_operation(request, client, proof, SessionOperation::Logout)?;
         Ok(())
     }
 
-    fn session_operation(&self, request: &SessionRequest<'_>, client: &IssuerVerifyingKeys,
-        proof: &str, operation: SessionOperation) -> Result<Option<IssuedAccessToken>>
-    {
-        let data = session_transcript(self.tenant,self.issuer,request,operation)?;
-        let input = RequestInput { method:"POST",target:self.token_endpoint,body:Some(&data[..]) };
+    fn session_operation(
+        &self,
+        request: &SessionRequest<'_>,
+        client: &IssuerVerifyingKeys,
+        proof: &str,
+        operation: SessionOperation,
+    ) -> Result<Option<IssuedAccessToken>> {
+        let data = session_transcript(self.tenant, self.issuer, request, operation)?;
+        let input = RequestInput {
+            method: "POST",
+            target: self.token_endpoint,
+            body: Some(&data[..]),
+        };
         let proof = HybridRequestProof::decode(proof)?;
-        let proof_expiry = i64::try_from(proof.verify(client,operation.purpose(),&input)?)
+        let proof_expiry = i64::try_from(proof.verify(client, operation.purpose(), &input)?)
             .map_err(|_| denied())?;
         let nonce = proof.nonce();
         let digest = refresh_digest(request.refresh_token)?;
@@ -163,21 +203,26 @@ impl<'a> AuthorizationService<'a> {
             &[&self.tenant,&self.issuer,&&digest[..],&&client_id[..],&request.application_id],
         ).map_err(database_error)?.ok_or_else(denied)?;
         let session = SessionRow {
-            subject:row.try_get(0).map_err(database_error)?,
-            grant:row.try_get(1).map_err(database_error)?,
-            audience:row.try_get(2).map_err(database_error)?,
-            policy:row.try_get(3).map_err(database_error)?,
-            absolute:row.try_get(4).map_err(database_error)?,
-            idle:row.try_get(5).map_err(database_error)?,
-            issued:row.try_get(6).map_err(database_error)?,
-            expires:row.try_get(7).map_err(database_error)?,
-            consumed:row.try_get(8).map_err(database_error)?,
+            subject: row.try_get(0).map_err(database_error)?,
+            grant: row.try_get(1).map_err(database_error)?,
+            audience: row.try_get(2).map_err(database_error)?,
+            policy: row.try_get(3).map_err(database_error)?,
+            absolute: row.try_get(4).map_err(database_error)?,
+            idle: row.try_get(5).map_err(database_error)?,
+            issued: row.try_get(6).map_err(database_error)?,
+            expires: row.try_get(7).map_err(database_error)?,
+            consumed: row.try_get(8).map_err(database_error)?,
         };
         let ms = db_clock(&mut tx)?;
         let now = ms / 1000;
-        if ms > proof_expiry || ms < proof_expiry.saturating_sub(120_000)
-            || now < session.issued || now >= session.absolute || now >= session.idle
-        { return Err(denied()); }
+        if ms > proof_expiry
+            || ms < proof_expiry.saturating_sub(120_000)
+            || now < session.issued
+            || now >= session.absolute
+            || now >= session.idle
+        {
+            return Err(denied());
+        }
 
         // The same nonce ledger is used for resource and session proofs.
         // No refresh reuse signal is acted on before authenticating the proof.
@@ -188,9 +233,14 @@ impl<'a> AuthorizationService<'a> {
         ).map_err(database_error)? != 1 { return Err(denied()); }
         let ms = db_clock(&mut tx)?;
         let now = ms / 1000;
-        if ms > proof_expiry || ms < proof_expiry.saturating_sub(120_000)
-            || now < session.issued || now >= session.absolute || now >= session.idle
-        { return Err(denied()); }
+        if ms > proof_expiry
+            || ms < proof_expiry.saturating_sub(120_000)
+            || now < session.issued
+            || now >= session.absolute
+            || now >= session.idle
+        {
+            return Err(denied());
+        }
 
         if session.consumed.is_some() || matches!(operation, SessionOperation::Logout) {
             // A fresh, authenticated presentation of a spent secret is reuse.
@@ -200,39 +250,80 @@ impl<'a> AuthorizationService<'a> {
                 &[&self.tenant,&self.issuer,&session.grant],
             ).map_err(database_error)?;
             tx.commit().map_err(database_error)?;
-            return if matches!(operation, SessionOperation::Logout) { Ok(None) } else { Err(denied()) };
+            return if matches!(operation, SessionOperation::Logout) {
+                Ok(None)
+            } else {
+                Err(denied())
+            };
         }
-        if now >= session.expires { return Err(denied()); }
-        let idle = now.checked_add(IDLE_TTL).ok_or_else(denied)?.min(session.absolute);
+        if now >= session.expires {
+            return Err(denied());
+        }
+        let idle = now
+            .checked_add(IDLE_TTL)
+            .ok_or_else(denied)?
+            .min(session.absolute);
         let expires = now.checked_add(ACCESS_TTL).ok_or_else(denied)?.min(idle);
-        if expires <= now { return Err(denied()); }
+        if expires <= now {
+            return Err(denied());
+        }
         let mut payload = QTokenPayload::new(
-            session.subject, self.issuer.to_owned(), vec![session.audience],session.policy, expires-now,
+            session.subject,
+            self.issuer.to_owned(),
+            vec![session.audience],
+            session.policy,
+            expires - now,
         );
-        payload.iat=now; payload.nbf=now; payload.exp=expires;
-        payload.cst.insert("tenant".into(),serde_json::json!(self.tenant));
-        payload.cst.insert("grant".into(),serde_json::json!(&session.grant));
-        payload.cst.insert("application_id".into(),serde_json::json!(request.application_id));
-        let token = QToken::create(TokenType::Access,&payload,
-            ProofBinding::new([0;32],sha256(&client_id),None),self.signing,self.encryption)?;
+        payload.iat = now;
+        payload.nbf = now;
+        payload.exp = expires;
+        payload
+            .cst
+            .insert("tenant".into(), serde_json::json!(self.tenant));
+        payload
+            .cst
+            .insert("grant".into(), serde_json::json!(&session.grant));
+        payload.cst.insert(
+            "application_id".into(),
+            serde_json::json!(request.application_id),
+        );
+        let token = QToken::create(
+            TokenType::Access,
+            &payload,
+            ProofBinding::new([0; 32], sha256(&client_id), None),
+            self.signing,
+            self.encryption,
+        )?;
         let encoded = Zeroizing::new(token.encode());
-        let (next,next_digest) = new_refresh()?;
+        let (next, next_digest) = new_refresh()?;
         let ms = db_clock(&mut tx)?;
         let consumed = ms / 1000;
-        if ms > proof_expiry || ms < proof_expiry.saturating_sub(120_000)
-            || consumed < now || consumed >= session.expires || consumed >= session.idle
+        if ms > proof_expiry
+            || ms < proof_expiry.saturating_sub(120_000)
+            || consumed < now
+            || consumed >= session.expires
+            || consumed >= session.idle
             || consumed >= expires
-        { return Err(denied()); }
-        if tx.execute(
-            "UPDATE qauth_security.refresh_secrets SET consumed_at=$4
+        {
+            return Err(denied());
+        }
+        if tx
+            .execute(
+                "UPDATE qauth_security.refresh_secrets SET consumed_at=$4
              WHERE tenant=$1 AND issuer=$2 AND secret_digest=$3 AND consumed_at IS NULL",
-            &[&self.tenant,&self.issuer,&&digest[..],&consumed],
-        ).map_err(database_error)? != 1 { return Err(denied()); }
+                &[&self.tenant, &self.issuer, &&digest[..], &consumed],
+            )
+            .map_err(database_error)?
+            != 1
+        {
+            return Err(denied());
+        }
         tx.execute(
             "UPDATE qauth_security.grant_sessions SET idle_expires_at=$4
              WHERE tenant=$1 AND issuer=$2 AND grant_id=$3",
-            &[&self.tenant,&self.issuer,&session.grant,&idle],
-        ).map_err(database_error)?;
+            &[&self.tenant, &self.issuer, &session.grant, &idle],
+        )
+        .map_err(database_error)?;
         tx.execute(
             "INSERT INTO qauth_security.refresh_secrets(tenant,issuer,secret_digest,grant_id,issued_at,expires_at)
              VALUES($1,$2,$3,$4,$5,$6)",
@@ -244,8 +335,12 @@ impl<'a> AuthorizationService<'a> {
             &[&self.tenant,&self.issuer,&&payload.rid[..],&session.grant,&now,&expires],
         ).map_err(database_error)?;
         tx.commit().map_err(database_error)?;
-        Ok(Some(IssuedAccessToken { access_token:encoded, refresh_token:next,
-            expires_in:expires-now, grant_id:session.grant }))
+        Ok(Some(IssuedAccessToken {
+            access_token: encoded,
+            refresh_token: next,
+            expires_in: expires - now,
+            grant_id: session.grant,
+        }))
     }
 }
 
@@ -254,12 +349,29 @@ mod tests {
     use super::*;
     #[test]
     fn secret_domains_and_operation_binding() {
-        let (secret,digest)=new_refresh().unwrap();
-        assert_eq!(secret.len(),43);
-        assert_eq!(refresh_digest(&secret).unwrap(),digest);
-        assert_ne!(super::super::code_digest(&secret).unwrap(),digest);
-        let request=SessionRequest{refresh_token:&secret,application_id:"test"};
-        assert_ne!(&*session_transcript("t","https://issuer.test/",&request,SessionOperation::Refresh).unwrap(),
-            &*session_transcript("t","https://issuer.test/",&request,SessionOperation::Logout).unwrap());
+        let (secret, digest) = new_refresh().unwrap();
+        assert_eq!(secret.len(), 43);
+        assert_eq!(refresh_digest(&secret).unwrap(), digest);
+        assert_ne!(super::super::code_digest(&secret).unwrap(), digest);
+        let request = SessionRequest {
+            refresh_token: &secret,
+            application_id: "test",
+        };
+        assert_ne!(
+            &*session_transcript(
+                "t",
+                "https://issuer.test/",
+                &request,
+                SessionOperation::Refresh
+            )
+            .unwrap(),
+            &*session_transcript(
+                "t",
+                "https://issuer.test/",
+                &request,
+                SessionOperation::Logout
+            )
+            .unwrap()
+        );
     }
 }

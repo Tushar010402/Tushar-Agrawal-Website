@@ -8,8 +8,8 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
 };
 use ed25519_dalek::{
-    Signature as Ed25519Signature, Signer, SigningKey as Ed25519SigningKey,
-    Verifier, VerifyingKey as Ed25519VerifyingKey,
+    Signature as Ed25519Signature, Signer, SigningKey as Ed25519SigningKey, Verifier,
+    VerifyingKey as Ed25519VerifyingKey,
 };
 use pqcrypto_mldsa::mldsa65::{
     self, DetachedSignature as MlDsaSignature, PublicKey as MlDsaPublicKey,
@@ -111,10 +111,10 @@ impl MlDsaKeyPair {
         {
             return Err(QAuthError::CryptoError);
         }
-        let public_key = MlDsaPublicKey::from_bytes(public_bytes)
-            .map_err(|_| QAuthError::CryptoError)?;
-        let secret_key = MlDsaSecretKey::from_bytes(secret_bytes)
-            .map_err(|_| QAuthError::CryptoError)?;
+        let public_key =
+            MlDsaPublicKey::from_bytes(public_bytes).map_err(|_| QAuthError::CryptoError)?;
+        let secret_key =
+            MlDsaSecretKey::from_bytes(secret_bytes).map_err(|_| QAuthError::CryptoError)?;
         let challenge = b"QAuth/ML-DSA-65/key-import/v3";
         let signature = mldsa65::detached_sign(challenge, &secret_key);
         mldsa65::verify_detached_signature(&signature, challenge, &public_key)
@@ -195,10 +195,9 @@ pub struct IssuerVerifyingKeys {
 impl IssuerVerifyingKeys {
     /// Create from raw bytes
     pub fn from_bytes(ed25519_bytes: &[u8; 32], mldsa_bytes: &[u8]) -> Result<Self> {
-        let ed25519 = Ed25519VerifyingKey::from_bytes(ed25519_bytes)
-            .map_err(|_| QAuthError::CryptoError)?;
-        let mldsa = MlDsaPublicKey::from_bytes(mldsa_bytes)
-            .map_err(|_| QAuthError::CryptoError)?;
+        let ed25519 =
+            Ed25519VerifyingKey::from_bytes(ed25519_bytes).map_err(|_| QAuthError::CryptoError)?;
+        let mldsa = MlDsaPublicKey::from_bytes(mldsa_bytes).map_err(|_| QAuthError::CryptoError)?;
         Ok(Self { ed25519, mldsa })
     }
 
@@ -223,8 +222,8 @@ impl IssuerVerifyingKeys {
         if signature.mldsa.len() != MLDSA_SIGNATURE_SIZE {
             return Err(QAuthError::CryptoError);
         }
-        let mldsa_sig = MlDsaSignature::from_bytes(&signature.mldsa)
-            .map_err(|_| QAuthError::CryptoError)?;
+        let mldsa_sig =
+            MlDsaSignature::from_bytes(&signature.mldsa).map_err(|_| QAuthError::CryptoError)?;
         mldsa65::verify_detached_signature(&mldsa_sig, message, &self.mldsa)
             .map_err(|_| QAuthError::CryptoError)?;
 
@@ -259,7 +258,8 @@ impl DualSignature {
             .map_err(|_| QAuthError::InvalidInput("Invalid Ed25519 signature".into()))?;
 
         // Only take exactly MLDSA_SIGNATURE_SIZE bytes, not the remaining bytes
-        let mldsa = bytes[ED25519_SIGNATURE_SIZE..ED25519_SIGNATURE_SIZE + MLDSA_SIGNATURE_SIZE].to_vec();
+        let mldsa =
+            bytes[ED25519_SIGNATURE_SIZE..ED25519_SIGNATURE_SIZE + MLDSA_SIGNATURE_SIZE].to_vec();
 
         Ok(Self { ed25519, mldsa })
     }
@@ -294,7 +294,13 @@ impl EncryptionKey {
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
         let ciphertext = cipher
-            .encrypt(&nonce, chacha20poly1305::aead::Payload { msg: plaintext, aad })
+            .encrypt(
+                &nonce,
+                chacha20poly1305::aead::Payload {
+                    msg: plaintext,
+                    aad,
+                },
+            )
             .map_err(|_| QAuthError::CryptoError)?;
 
         Ok(EncryptedData {
@@ -309,7 +315,13 @@ impl EncryptionKey {
         let nonce = XNonce::from_slice(&encrypted.nonce);
 
         cipher
-            .decrypt(nonce, chacha20poly1305::aead::Payload { msg: &encrypted.ciphertext, aad })
+            .decrypt(
+                nonce,
+                chacha20poly1305::aead::Payload {
+                    msg: &encrypted.ciphertext,
+                    aad,
+                },
+            )
             .map_err(|_| QAuthError::CryptoError)
     }
 }
@@ -411,7 +423,8 @@ mod tests {
         let verifier = IssuerVerifyingKeys::from_bytes(
             &keys.ed25519.public_key_bytes(),
             &keys.mldsa.public_key_bytes(),
-        ).unwrap();
+        )
+        .unwrap();
         let message = b"test hybrid verification";
         let mut classical = keys.sign(message);
         assert!(verifier.verify(message, &classical).is_ok());
