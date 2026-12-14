@@ -1,7 +1,7 @@
 # QAuth — master engineering handoff
 
 **Owner:** Tushar Agrawal  
-**Updated:** 2026-12-14 (stage 11 + research sprint R1)  
+**Updated:** 2026-12-14 (R1 + R2 GPU research handoff)  
 **Repository:** https://github.com/Tushar010402/Tushar-Agrawal-Website  
 **Development branch:** qauth/security-hardening-20261213  
 **Draft PR:** https://github.com/Tushar010402/Tushar-Agrawal-Website/pull/1  
@@ -54,6 +54,10 @@ The distributed experiments all passed: replay races, tampering, stolen tokens, 
 6. **Approval to merge, deploy or publish.** `scripts/release.sh` refuses to run.
 
 **Open engineering items that need infrastructure or decisions** (listed under §6): cargo-fuzz campaigns (nightly), HTTP load test with p95/p99 against OAuth/OIDC+DPoP/mTLS, restore drill, os-keychain backend execution, OIDC back-channel logout, multiple providers per adapter, per-audience encryption keys, hardware-backed client keys, wheels/FFI packaging, signed provenance/SPDX, template validation (nginx/systemd/promtool).
+
+### R2 — separate GPU research session (owner-authorized 2026-12-14)
+
+The owner verified SSH access from the Mac using `ssh qauth-gpu`. Start with [GPU-RESEARCH-HANDOFF.md](GPU-RESEARCH-HANDOFF.md) for resource inventory, isolation, bounded local Qwen inference, formal validation, compromise-resilient transactions, compact PQ sessions and lattice analysis. This is a distinct research session; preserve existing LiquorPro workloads and coordinate with the other QAuth session. No endpoint, password or private key belongs in this public repository. Infrastructure access is owner-reported; research execution has not yet begun. Existing release gates remain binding.
 
 ## 1. Mission and owner instructions
 
@@ -341,3 +345,5 @@ Every Claude Code session must:
 **Next action (owner, research):** allow running TLC (`research/formal/README.md`); decide on patent review before publishing the branch or paper; name clearance.
 
 **Next action (owner):** clear the billing lock; free disk and start Docker; run `QAUTH_RUN_DISPOSABLE_FIXTURE=1 [QAUTH_RUN_KEYCLOAK_FIXTURE=1] bash deploy/mac-validation.sh` from a fresh checkout and record results in `QUALIFICATION-EVIDENCE-TEMPLATE.md`; decide KMS/HSM and ML-DSA provider questions. **Next action (any agent):** fix whatever the formal run finds, then the open §6 items that need no owner decision (load-test tool, cargo-fuzz on nightly, restore drill in staging), updating this ledger each time.
+
+**2026-12-14 R2 handoff:** GPU access confirmed by owner terminal output; separate research plan added in GPU-RESEARCH-HANDOFF.md. Next action: read-only remote inventory, scoped workspace, formal checks and prioritized security experiments. No GPU experiment results claimed.
