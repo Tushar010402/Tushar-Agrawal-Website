@@ -26,6 +26,13 @@
 
 Everything was executed in development runs on the owner's Mac (PostgreSQL 14, no Docker) except what §6 marks as not run.
 
+**Research sprint R2 (2026-12-14), the security-innovation brief.** Start with `research/security-innovation/MASTER-PLAN.md` and `RESEARCH-LEDGER.md`. Public, committed results:
+- **Formal model executed** (owner-requested). TLC on `research/formal`: safe config explores 144,896 distinct states with no error; three negative controls each fail on their target property. Evidence: `research/security-innovation/RAW-EVIDENCE/formal/`.
+- **ML-DSA conformance gap closed** (`research/security-innovation/CRYPTOGRAPHIC-CONFORMANCE.md`): RustCrypto `ml-dsa` 0.1.3 and libcrux 0.0.13 pass the full NIST ACVP ML-DSA-65 battery (keyGen, sigGen internal+external, sigVer); PQClean (current provider) passes the empty-context vectors it can run and interoperates 9/9. Either maintained crate is a candidate full-ACVP-testable provider; switch needs owner sign-off.
+- **Separability concern resolved** via the standardized RFC 10073 composite (`COMPROMISE-RESILIENCE.md`): byte-exact verifier conformance to the official LAMPS vector; the composite's ML-DSA half is non-separable to a generic verifier, at zero size cost. Plus a single-component compromise matrix (P1 key compartmentalization, P2 asymmetric PoP contains a compromised resource server).
+
+**R2 disclosure split:** this repo is **public**. Tracks C (compact session authentication) and B/D (transaction engine) are potentially patentable and are being developed in an owner **local-only** workspace (no remote), per the owner's instruction; the public branch records only their status.
+
 **Research sprint R1 (2026-12-14), the post-quantum authentication research brief.** Start with `research/FINAL-RESEARCH-REPORT.md`.
 
 Delivered:
@@ -327,6 +334,7 @@ Every Claude Code session must:
 | 2026-12-14 | ec3073c | Cargo.lock tracked; stable-only rustfmt.toml; wasm-feature lints fixed |
 | 2026-12-14 | 09f9baf | Python/Go/TS SDKs pass their CI lint/type/test gates; CI fmt scoped to crate; CI TS job no longer masks failures with `\|\| true` |
 | 2026-12-14 | local dev runs at 09f9baf | Unit, Postgres integration and the HTTP smoke fixture (Python/Go/TS) pass. Development evidence only (PG14, no Docker); formal qualification still pending |
+| 2026-12-14 | research sprint R2: a75c340, 4966be4, 1c43be2 | Formal model executed (TLC: safe passes 144,896 states, 3 controls fail as designed); ML-DSA-65 ACVP conformance closed (RustCrypto/libcrux full battery, PQClean interop 9/9); RFC 10073 composite validated byte-exact vs official LAMPS vector, ML-DSA half non-separable at zero size cost; compromise matrix. Tracks C/D (session auth, transaction engine) are local-only (public repo). research/security-innovation/ |
 | 2026-12-14 | research sprint R1: 96903f1 + docs commit (see git log) | Compact presentation (library, qauth-http, client engine), payments demo route, 14-profile comparison harness, interleaved CPU method, two-instance e2e harness, TLA+ model (not run), research/ documents. Dev runs: 8 DB + 79 lib + bin + 5 vector + 11 property tests pass; clippy clean (default, oidc-adapter, all features); e2e: demo 21/21, replay races 50/50 with one winner, revocation 0 late acceptances, outage 40/40 got 503, key compromise refused in 1.01 s, k6 12,000/12,000 authorized. Fixed: key ID derived 3-4× per request; harness generated keys before the scope existed |
 | 2026-12-14 | stage 11: legacy fencing + release documents (see git log) | legacy-v1 feature gate (proof, revocation, WASM, CLI, example, legacy bench), Go legacy package Deprecated, release.sh guard, SECURITY.md, spec/RELEASE-AND-MIGRATION.md (gates G1–G10), QUALIFICATION-EVIDENCE-TEMPLATE.md, MAC-DEVELOPMENT-HANDOVER.md rewritten for the current harness. Dev runs: clippy clean for default, oidc-adapter and all features; full regression and flows pass |
 | 2026-12-14 | stage 10: verification infrastructure (see git log) | property_v3 (11 tests), postgres_concurrency (passes 10/10), v3 fuzz targets (cargo check on stable), v3 bench run in release profile (numbers in spec/BENCHMARKS.md); harness + CI run the race test |
