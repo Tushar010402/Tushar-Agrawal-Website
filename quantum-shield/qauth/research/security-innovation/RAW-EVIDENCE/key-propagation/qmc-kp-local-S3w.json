@@ -1,0 +1,1 @@
+{"violation": null, "distinct": 6699776, "generated": 45532353, "depth": 17, "seconds": 121.92, "config": "kp-local-S3w", "params": {"key_prop": true, "key_check": "local", "forged_tokens": ["f1"]}, "invariants": ["TypeOK", "NonceSingleUse", "NoAcceptanceWhenRevoked", "CompactNeedsPriorFull", "ReuseRevokes", "AcceptAfterCompromiseOnlyWhileStale", "RevocationPermanent(action)"]}

@@ -1,0 +1,40 @@
+TLC2 Version 2026.12.13.190036 (rev: 5b5eae3)
+Running breadth-first search Model-Checking with fp 45 and seed 5622069153676905043 with 1 worker on 16 cores with 3641MB heap and 64MB offheap memory [pid: 67806] (Mac OS X 26.6.2 x86_64, Homebrew 11.0.27 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file /Users/macbookpro/Desktop/wt-qauth-r2/quantum-shield/qauth/research/formal/MCQAuthKeyProp.tla
+Parsing file /Users/macbookpro/Desktop/wt-qauth-r2/quantum-shield/qauth/research/formal/QAuthKeyProp.tla
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-6403180050252049993/_TLCTrace.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-6403180050252049993/Naturals.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-6403180050252049993/Sequences.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-6403180050252049993/FiniteSets.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-6403180050252049993/TLC.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-6403180050252049993/TLCExt.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-6403180050252049993/Integers.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module QAuthKeyProp
+Semantic processing of module TLC
+Semantic processing of module Integers
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module MCQAuthKeyProp
+Linting of module QAuthKeyProp
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module MCQAuthKeyProp
+Starting... (2026-12-14 14:17:25)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-14 14:17:25.
+Progress(7) at 2026-12-14 14:17:28: 46,244 states generated (46,244 s/min), 20,514 distinct states found (20,514 ds/min), 14,771 states left on queue.
+Progress(12) at 2026-12-14 14:18:28: 2,371,443 states generated (2,325,199 s/min), 567,121 distinct states found (546,607 ds/min), 226,546 states left on queue.
+Progress(13) at 2026-12-14 14:19:28: 4,832,627 states generated (2,461,184 s/min), 943,395 distinct states found (376,274 ds/min), 241,976 states left on queue.
+Progress(16) at 2026-12-14 14:20:28: 7,880,964 states generated (3,048,337 s/min), 1,214,836 distinct states found (271,441 ds/min), 56,201 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 4.8E-7
+  based on the actual fingerprints:  val = 3.6E-7
+8346945 states generated, 1231616 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 17.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 17 and the 95th percentile is 4).
+Finished in 03min 15s at (2026-12-14 14:20:39)

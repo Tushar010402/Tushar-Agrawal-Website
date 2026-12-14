@@ -1,0 +1,15 @@
+# e2e control run: same binaries as the fix run, QAUTH_KEYSTORE_RELOAD_SECONDS=3600,
+# authorize_request_keyed replaced in the DISPOSABLE database by a pass-through
+# to authorize_request (pre-0012 semantics). Lines from run.log containing the
+# experiment markers; e2e.py stops at the first failed assertion.
+R2 CONTROL: registry check disabled in disposable DB
+[demo] {"auth_header_bytes": {"compact": 4686, "full": 12429}, "cases": [{"authorized": true, "case": "authorized payment (full presentation)", "error": null, "expected": 200, "status": 200}, {"authorized": null, "case": "exact replay, same instance", "error": "invalid_request", "expected": 401, "st
+[distributed_replay] {"compact": {"accepted_per_round": [1], "copies_per_round": 8, "instances": 2, "other_statuses": [401], "rounds": 25}, "full": {"accepted_per_round": [1], "copies_per_round": 8, "instances": 2, "other_statuses": [401], "rounds": 25}}
+[revocation_under_load] {"accepted": 382, "accepted_in_flight_across_revocation": 0, "accepted_started_after_revocation_commit": 0, "first_refusal_after_commit_ms": 1.39, "mix": "alternating instances A/B, one third compact presentations", "requests": 480, "revocation_request_ms": 118.67, "statuses"
+[fail_closed] {"skipped": "QAUTH_RESEARCH_PG_DATA not set"}
+[load] {'mode': 'full', 'repeat': 0, 'requests': 3000, 'vus': 16, 'proof_generation_s': 2.52, 'rps': 1734.1, 'latency_ms': {'min': 4.02, 'med': 6.706, 'avg': 8.224, 'p(90)': 11.177, 'p(95)': 13.813, 'p(99)': 27.236, 'max': 205.362}, 'checks_passed': 3000, 'checks_failed': 0, 'data_sent_bytes_per_req
+[load] {'mode': 'compact', 'repeat': 0, 'requests': 3000, 'vus': 16, 'proof_generation_s': 2.18, 'rps': 2001.5, 'latency_ms': {'min': 3.337, 'med': 6.07, 'avg': 7.226, 'p(90)': 11.085, 'p(95)': 13.978, 'p(99)': 24.193, 'max': 48.387}, 'checks_passed': 3000, 'checks_failed': 0, 'data_sent_bytes_per_r
+[load] {'mode': 'full', 'repeat': 1, 'requests': 3000, 'vus': 16, 'proof_generation_s': 2.29, 'rps': 1594.6, 'latency_ms': {'min': 3.967, 'med': 6.805, 'avg': 8.97, 'p(90)': 13.079, 'p(95)': 16.938, 'p(99)': 51.585, 'max': 132.858}, 'checks_passed': 3000, 'checks_failed': 0, 'data_sent_bytes_per_req
+[load] {'mode': 'compact', 'repeat': 1, 'requests': 3000, 'vus': 16, 'proof_generation_s': 2.08, 'rps': 1917.0, 'latency_ms': {'min': 3.274, 'med': 5.501, 'avg': 7.606, 'p(90)': 11.204, 'p(95)': 16.947, 'p(99)': 43.828, 'max': 129.278}, 'checks_passed': 3000, 'checks_failed': 0, 'data_sent_bytes_per
+[load] [{"checks_failed": 0, "checks_passed": 3000, "data_sent_bytes_per_request": 12664, "latency_ms": {"avg": 8.224, "max": 205.362, "med": 6.706, "min": 4.02, "p(90)": 11.177, "p(95)": 13.813, "p(99)": 27.236}, "mode": "full", "proof_generation_s": 2.52, "repeat": 0, "requests": 3000, "rps": 1734
+EXPERIMENT FAILURE: cached verification survived key compromise

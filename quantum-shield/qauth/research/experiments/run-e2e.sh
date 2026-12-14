@@ -90,7 +90,8 @@ export QAUTH_POLICY_SOURCE=database QAUTH_POLICY_REFRESH_SECONDS=1 QAUTH_POLICY_
 # Issuer keys after the scope exists: generation is recorded in the audited
 # key registry. Failures print the tool's JSON error.
 export QAUTH_KEYSTORE_DIR="$work/keystore" QAUTH_KEYSTORE_KEK_FILE="$work/keystore.kek"
-export QAUTH_KEYSTORE_RELOAD_SECONDS=1
+# Override (e.g. 3600) to show that compromise no longer waits for a reload.
+export QAUTH_KEYSTORE_RELOAD_SECONDS="${QAUTH_KEYSTORE_RELOAD_SECONDS:-1}"
 mkdir -m 700 "$QAUTH_KEYSTORE_DIR"
 "$QAUTH_FIXTURE_KEYS_BIN" init-kek "$QAUTH_KEYSTORE_KEK_FILE" >/dev/null
 "$QAUTH_FIXTURE_KEYS_BIN" generate > "$work/keys-generate.json" || { cat "$work/keys-generate.json" >&2; exit 1; }

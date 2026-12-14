@@ -1,0 +1,301 @@
+{
+ "demo": {
+  "auth_header_bytes": {
+   "compact": 4686,
+   "full": 12429
+  },
+  "cases": [
+   {
+    "authorized": true,
+    "case": "authorized payment (full presentation)",
+    "error": null,
+    "expected": 200,
+    "status": 200
+   },
+   {
+    "authorized": null,
+    "case": "exact replay, same instance",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": null,
+    "case": "exact replay, other instance",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": null,
+    "case": "modified amount",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": null,
+    "case": "modified recipient",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": true,
+    "case": "unmodified body after tamper attempts (nonce unspent)",
+    "error": null,
+    "expected": 200,
+    "status": 200
+   },
+   {
+    "authorized": null,
+    "case": "stolen token, attacker's own keys",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": null,
+    "case": "stolen token, victim's public keys, attacker's signature",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": null,
+    "case": "proof with Ed25519 component zeroed",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": true,
+    "case": "same request with intact proof (after Ed25519 component zeroed attempt)",
+    "error": null,
+    "expected": 200,
+    "status": 200
+   },
+   {
+    "authorized": null,
+    "case": "proof with ML-DSA-65 component zeroed",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": true,
+    "case": "same request with intact proof (after ML-DSA-65 component zeroed attempt)",
+    "error": null,
+    "expected": 200,
+    "status": 200
+   },
+   {
+    "authorized": true,
+    "case": "compact presentation on the instance that verified the token",
+    "error": null,
+    "expected": 200,
+    "status": 200
+   },
+   {
+    "authorized": null,
+    "case": "compact presentation on an instance without the cached verification",
+    "error": "token_required",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": true,
+    "case": "full retry with the same proof after the miss",
+    "error": null,
+    "expected": 200,
+    "status": 200
+   },
+   {
+    "authorized": null,
+    "case": "that proof replayed on the first instance",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": null,
+    "case": "compact presentation, modified amount",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": null,
+    "case": "after logout, instance A, full",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": null,
+    "case": "after logout, instance A, compact",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": null,
+    "case": "after logout, instance B, full",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   },
+   {
+    "authorized": null,
+    "case": "after logout, instance B, compact",
+    "error": "invalid_request",
+    "expected": 401,
+    "status": 401
+   }
+  ]
+ },
+ "distributed_replay": {
+  "compact": {
+   "accepted_per_round": [
+    1
+   ],
+   "copies_per_round": 8,
+   "instances": 2,
+   "other_statuses": [
+    401
+   ],
+   "rounds": 25
+  },
+  "full": {
+   "accepted_per_round": [
+    1
+   ],
+   "copies_per_round": 8,
+   "instances": 2,
+   "other_statuses": [
+    401
+   ],
+   "rounds": 25
+  }
+ },
+ "environment": {
+  "k6": "k6 v1.2.1 (go1.24.6, darwin/amd64)",
+  "python": "3.14.6"
+ },
+ "fail_closed": {
+  "skipped": "QAUTH_RESEARCH_PG_DATA not set"
+ },
+ "key_compromise": {
+  "keystore_reload_interval_s": 3600,
+  "later_statuses_full_and_compact_both_instances": [
+   401,
+   401,
+   401,
+   401
+  ],
+  "refused_within_s": 0.2
+ },
+ "load": [
+  {
+   "checks_failed": 0,
+   "checks_passed": 3000,
+   "data_sent_bytes_per_request": 12664,
+   "latency_ms": {
+    "avg": 8.057,
+    "max": 112.874,
+    "med": 6.242,
+    "min": 3.959,
+    "p(90)": 11.006,
+    "p(95)": 15.045,
+    "p(99)": 43.758
+   },
+   "mode": "full",
+   "proof_generation_s": 2.01,
+   "repeat": 0,
+   "requests": 3000,
+   "rps": 1759.3,
+   "server_cpu_ms_per_request": 2.237,
+   "server_rss_kib_after": 11836,
+   "vus": 16
+  },
+  {
+   "checks_failed": 0,
+   "checks_passed": 3000,
+   "data_sent_bytes_per_request": 4921,
+   "latency_ms": {
+    "avg": 8.576,
+    "max": 155.829,
+    "med": 5.675,
+    "min": 3.316,
+    "p(90)": 12.433,
+    "p(95)": 24.002,
+    "p(99)": 62.777
+   },
+   "mode": "compact",
+   "proof_generation_s": 2.04,
+   "repeat": 0,
+   "requests": 3000,
+   "rps": 1717.3,
+   "server_cpu_ms_per_request": 1.563,
+   "server_rss_kib_after": 11884,
+   "vus": 16
+  },
+  {
+   "checks_failed": 0,
+   "checks_passed": 3000,
+   "data_sent_bytes_per_request": 12664,
+   "latency_ms": {
+    "avg": 7.968,
+    "max": 113.291,
+    "med": 6.277,
+    "min": 3.796,
+    "p(90)": 9.899,
+    "p(95)": 13.438,
+    "p(99)": 65.697
+   },
+   "mode": "full",
+   "proof_generation_s": 3.07,
+   "repeat": 1,
+   "requests": 3000,
+   "rps": 1787.1,
+   "server_cpu_ms_per_request": 2.17,
+   "server_rss_kib_after": 12540,
+   "vus": 16
+  },
+  {
+   "checks_failed": 0,
+   "checks_passed": 3000,
+   "data_sent_bytes_per_request": 4921,
+   "latency_ms": {
+    "avg": 7.513,
+    "max": 129.807,
+    "med": 5.549,
+    "min": 3.179,
+    "p(90)": 10.674,
+    "p(95)": 17.22,
+    "p(99)": 41.813
+   },
+   "mode": "compact",
+   "proof_generation_s": 2.02,
+   "repeat": 1,
+   "requests": 3000,
+   "rps": 1933.7,
+   "server_cpu_ms_per_request": 1.55,
+   "server_rss_kib_after": 12568,
+   "vus": 16
+  }
+ ],
+ "revocation_under_load": {
+  "accepted": 408,
+  "accepted_in_flight_across_revocation": 0,
+  "accepted_started_after_revocation_commit": 0,
+  "first_refusal_after_commit_ms": 1.33,
+  "mix": "alternating instances A/B, one third compact presentations",
+  "requests": 480,
+  "revocation_request_ms": 95.6,
+  "statuses": [
+   200,
+   401
+  ]
+ }
+}

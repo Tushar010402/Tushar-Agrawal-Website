@@ -1,0 +1,109 @@
+TLC2 Version 2026.12.13.190036 (rev: 5b5eae3)
+Running breadth-first search Model-Checking with fp 92 and seed -8259611891079367776 with 4 workers on 16 cores with 3641MB heap and 64MB offheap memory [pid: 65752] (Mac OS X 26.6.2 x86_64, Homebrew 11.0.27 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file /Users/macbookpro/Desktop/wt-qauth-r2/quantum-shield/qauth/research/formal/MCQAuthKeyProp.tla
+Parsing file /Users/macbookpro/Desktop/wt-qauth-r2/quantum-shield/qauth/research/formal/QAuthKeyProp.tla
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-10573749009554738966/_TLCTrace.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-10573749009554738966/Naturals.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-10573749009554738966/Sequences.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-10573749009554738966/FiniteSets.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-10573749009554738966/TLC.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-10573749009554738966/TLCExt.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-10573749009554738966/Integers.tla (jar:file:/private/tmp/claude-501/s/880807683357/scratchpad/tla/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module QAuthKeyProp
+Semantic processing of module TLC
+Semantic processing of module Integers
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module MCQAuthKeyProp
+Linting of module QAuthKeyProp
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module MCQAuthKeyProp
+Starting... (2026-12-14 14:09:50)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-14 14:09:52.
+Error: Invariant NoAcceptanceWhenRevoked is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ active = [g1 |-> TRUE, g2 |-> TRUE]
+/\ issuerRing = TRUE
+/\ log = <<>>
+/\ consumed = [g1 |-> {}, g2 |-> {}]
+/\ issued = {}
+/\ pending = [i1 |-> <<>>, i2 |-> <<>>]
+/\ keyOk = TRUE
+/\ used = {}
+/\ reused = [g1 |-> FALSE, g2 |-> FALSE]
+/\ gen = [g1 |-> 0, g2 |-> 0]
+/\ ring = [i1 |-> TRUE, i2 |-> TRUE]
+/\ cache = [i1 |-> {}, i2 |-> {}]
+
+State 2: <Issue("t2") line 49, col 5 to line 52, col 42 of module QAuthKeyProp>
+/\ active = [g1 |-> TRUE, g2 |-> TRUE]
+/\ issuerRing = TRUE
+/\ log = <<>>
+/\ consumed = [g1 |-> {}, g2 |-> {}]
+/\ issued = {"t2"}
+/\ pending = [i1 |-> <<>>, i2 |-> <<>>]
+/\ keyOk = TRUE
+/\ used = {}
+/\ reused = [g1 |-> FALSE, g2 |-> FALSE]
+/\ gen = [g1 |-> 0, g2 |-> 0]
+/\ ring = [i1 |-> TRUE, i2 |-> TRUE]
+/\ cache = [i1 |-> {}, i2 |-> {}]
+
+State 3: <CheckOnly("t2","n1","i1","full") line 83, col 5 to line 88, col 42 of module QAuthKeyProp>
+/\ active = [g1 |-> TRUE, g2 |-> TRUE]
+/\ issuerRing = TRUE
+/\ log = <<>>
+/\ consumed = [g1 |-> {}, g2 |-> {}]
+/\ issued = {"t2"}
+/\ pending = [i1 |-> <<"t2", "n1", "full">>, i2 |-> <<>>]
+/\ keyOk = TRUE
+/\ used = {}
+/\ reused = [g1 |-> FALSE, g2 |-> FALSE]
+/\ gen = [g1 |-> 0, g2 |-> 0]
+/\ ring = [i1 |-> TRUE, i2 |-> TRUE]
+/\ cache = [i1 |-> {}, i2 |-> {}]
+
+State 4: <Logout("g2") line 100, col 5 to line 102, col 42 of module QAuthKeyProp>
+/\ active = [g1 |-> TRUE, g2 |-> FALSE]
+/\ issuerRing = TRUE
+/\ log = <<>>
+/\ consumed = [g1 |-> {}, g2 |-> {}]
+/\ issued = {"t2"}
+/\ pending = [i1 |-> <<"t2", "n1", "full">>, i2 |-> <<>>]
+/\ keyOk = TRUE
+/\ used = {}
+/\ reused = [g1 |-> FALSE, g2 |-> FALSE]
+/\ gen = [g1 |-> 0, g2 |-> 0]
+/\ ring = [i1 |-> TRUE, i2 |-> TRUE]
+/\ cache = [i1 |-> {}, i2 |-> {}]
+
+State 5: <Commit("i1") line 91, col 5 to line 97, col 83 of module QAuthKeyProp>
+/\ active = [g1 |-> TRUE, g2 |-> FALSE]
+/\ issuerRing = TRUE
+/\ log = << [ t |-> "t2",
+     i |-> "i1",
+     mode |-> "full",
+     n |-> "n1",
+     grantActive |-> FALSE,
+     keyGood |-> TRUE,
+     stale |-> FALSE ] >>
+/\ consumed = [g1 |-> {}, g2 |-> {}]
+/\ issued = {"t2"}
+/\ pending = [i1 |-> <<>>, i2 |-> <<>>]
+/\ keyOk = TRUE
+/\ used = {"n1"}
+/\ reused = [g1 |-> FALSE, g2 |-> FALSE]
+/\ gen = [g1 |-> 0, g2 |-> 0]
+/\ ring = [i1 |-> TRUE, i2 |-> TRUE]
+/\ cache = [i1 |-> {"t2"}, i2 |-> {}]
+
+808 states generated, 526 distinct states found, 440 states left on queue.
+The depth of the complete state graph search is 6.
+Finished in 04s at (2026-12-14 14:09:52)
+Trace exploration spec path: ./MCQAuthKeyProp_TTrace_1797237588.tla
