@@ -385,6 +385,10 @@ pub struct SecurityCheck<'a> {
     pub proof_timestamp_ms: u64,
     /// Last allowed proof acceptance instant (milliseconds, inclusive).
     pub proof_expires_at_ms: u64,
+    /// Issuer key ID from the verified token header (or the cached
+    /// verification). Durable state refuses keys its registry marks
+    /// compromised, so compromise applies on every instance at once.
+    pub issuer_key_id: [u8; 32],
 }
 
 /// Authoritative state adapter; production requires durable shared state.
@@ -599,6 +603,7 @@ impl<'a> RequestValidator<'a> {
             nonce: proof.nonce,
             proof_timestamp_ms: proof.timestamp,
             proof_expires_at_ms: expires,
+            issuer_key_id: verified.issuer_key_id,
         };
         if now_ms()?.abs_diff(proof.timestamp) > PROOF_MAX_AGE_MS
             || Utc::now().timestamp() >= payload.exp

@@ -84,7 +84,7 @@ Not released. See `HANDOFF.md` (ledger and status) and
 `spec/RELEASE-AND-MIGRATION.md` (release gates). Highlights:
 
 - **Protocol:** v3 wire profile `0x03` with hybrid ML-DSA-65 + Ed25519 signatures and proofs, encrypted claims and purpose-separated transcripts (`spec/QAUTH-V3.md`); published-vector conformance tests.
-- **State (PostgreSQL migrations 0001–0011):** replay and revocation; code, PKCE and session lifecycle; bounded retention; audited control plane; OIDC adapter state; versioned policies; issuer key registry; hash-chained audit and restore fence.
+- **State (PostgreSQL migrations 0001–0012):** replay and revocation; code, PKCE and session lifecycle; bounded retention; audited control plane; OIDC adapter state; versioned policies; issuer key registry; hash-chained audit and restore fence.
 - **Services and tools:** `qauth-http` (hardened), `qauth-oidc-adapter` (provider-independent OIDC BFF), `qauth-admin`, `qauth-keys`, `qauth-retention`, `qauth-client-v3` (persistent sealed identity).
 - **SDKs:** Python, Go and TypeScript v3 wrappers with one hardened contract. Legacy v1 APIs are fenced behind the `legacy-v1` feature or deprecated.
 - **Operations:** Prometheus metrics, JSON access logs, deployment templates, runbook.

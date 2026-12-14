@@ -15,7 +15,7 @@ pub const SCHEMA_V1: &str = include_str!("../migrations/0001_security_state.sql"
 
 /// Every schema migration, in the order it must be applied. Apply each one
 /// exactly once, as the schema owner, in a separate privileged operation.
-pub const MIGRATIONS: [(&str, &str); 11] = [
+pub const MIGRATIONS: [(&str, &str); 12] = [
     ("0001_security_state", SCHEMA_V1),
     (
         "0002_authorization_codes",
@@ -56,6 +56,10 @@ pub const MIGRATIONS: [(&str, &str); 11] = [
     (
         "0011_audit_chain_restore",
         include_str!("../migrations/0011_audit_chain_restore.sql"),
+    ),
+    (
+        "0012_key_status_gate",
+        include_str!("../migrations/0012_key_status_gate.sql"),
     ),
 ];
 
@@ -320,12 +324,14 @@ impl RequestSecurityState for PostgresSecurityState {
             .client
             .lock()
             .map_err(|_| QAuthError::RevocationError("Security state unavailable".into()))?;
+        let key_id = hex::encode(check.issuer_key_id);
         // The SQL function runs in one implicit transaction. No access is
-        // granted unless the database confirms the nonce reservation.
+        // granted unless the database confirms the nonce reservation and
+        // that the registry does not mark the issuer key compromised.
         let row = client
             .query_one(
-                "SELECT qauth_security.authorize_request(
-                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12
+                "SELECT qauth_security.authorize_request_keyed(
+                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13
             )",
                 &[
                     &check.tenant,
@@ -340,6 +346,7 @@ impl RequestSecurityState for PostgresSecurityState {
                     &&check.nonce[..],
                     &timestamp,
                     &expires,
+                    &key_id,
                 ],
             )
             .map_err(|_| QAuthError::RevocationError("Security state unavailable".into()))?;

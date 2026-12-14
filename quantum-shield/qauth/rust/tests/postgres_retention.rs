@@ -174,6 +174,7 @@ fn live_check(rid: &[u8; 16], client: [u8; 32], now_s: i64, ts: u64) -> Security
         nonce: rand::random(),
         proof_timestamp_ms: ts,
         proof_expires_at_ms: ts + 60_000,
+        issuer_key_id: [0x5a; 32],
     }
 }
 
@@ -208,8 +209,8 @@ fn bounded_retention_integration() {
                  TO {RETENTION_ROLE};
              CREATE ROLE {RESOURCE_ROLE} NOLOGIN;
              GRANT USAGE ON SCHEMA qauth_security TO {RESOURCE_ROLE};
-             GRANT EXECUTE ON FUNCTION qauth_security.authorize_request(
-                 text,text,bytea,text,bytea,bigint,bigint,bigint,bytea,bytea,bigint,bigint
+             GRANT EXECUTE ON FUNCTION qauth_security.authorize_request_keyed(
+                 text,text,bytea,text,bytea,bigint,bigint,bigint,bytea,bytea,bigint,bigint,text
              ) TO {RESOURCE_ROLE};"
         ))
         .unwrap();

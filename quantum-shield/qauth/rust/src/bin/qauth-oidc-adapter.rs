@@ -889,12 +889,15 @@ async fn main() {
             "/v3/enrollment-requests",
         ],
     );
-    let gauge_state = state.clone();
+    // Weak, so `owned` stays the last strong reference and the final drop of
+    // pooled synchronous clients runs on a blocking thread after shutdown.
+    let gauge_weak = std::sync::Arc::downgrade(&state);
     if let Err(e) = qauth::http_support::serve_metrics(observer.clone(), move || {
+        let idle = gauge_weak.upgrade().map_or(0, |s| s.pool.idle_len());
         vec![(
             "qauth_db_pool_idle_adapter",
             "Idle pooled adapter connections.",
-            gauge_state.pool.idle_len() as f64,
+            idle as f64,
         )]
     })
     .await

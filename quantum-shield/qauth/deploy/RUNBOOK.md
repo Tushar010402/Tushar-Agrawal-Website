@@ -24,7 +24,7 @@ Metrics: 127.0.0.1:9765 / 9766 (scraped locally, never routed by the edge)
 | per auditor | qauth_auditor_runtime | qauth-admin audit-verify / audit-export |
 
 Never use the schema owner or a superuser at runtime. Apply migrations
-0001–0011 as the owner, then `deploy/roles.sql`.
+0001–0012 as the owner, then `deploy/roles.sql`.
 
 ## 2. Bring-up checklist
 

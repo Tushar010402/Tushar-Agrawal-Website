@@ -867,8 +867,13 @@ async fn main() {
             "/v3/resource",
         ],
     );
-    let gauge_state = state.clone();
+    // Background tasks hold only weak references, so `owned` stays the last
+    // strong reference and the final drop below runs on a blocking thread.
+    let gauge_weak = Arc::downgrade(&state);
     if let Err(e) = qauth::http_support::serve_metrics(observer.clone(), move || {
+        let Some(gauge_state) = gauge_weak.upgrade() else {
+            return Vec::new();
+        };
         let now = chrono::Utc::now().timestamp();
         let remaining = gauge_state
             .keys
@@ -909,12 +914,14 @@ async fn main() {
         std::process::exit(1);
     }
     if state.keys.store.is_some() {
-        let keys_state = state.clone();
+        let keys_weak = Arc::downgrade(&state);
+        let every = state.keys.reload;
         tokio::spawn(async move {
-            let every = keys_state.keys.reload;
             loop {
                 tokio::time::sleep(every).await;
-                let s = keys_state.clone();
+                let Some(s) = keys_weak.upgrade() else {
+                    return;
+                };
                 let _ = tokio::task::spawn_blocking(move || s.keys.reload()).await;
             }
         });

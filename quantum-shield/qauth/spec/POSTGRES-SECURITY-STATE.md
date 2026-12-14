@@ -4,7 +4,7 @@ This increment implements the first durable RequestSecurityState adapter and sch
 
 ## Trust boundaries
 
-Use a dedicated database, verified TLS connections, bounded statement/lock/connection timeouts, and restricted database roles. Apply migrations with a dedicated non-login schema owner through an authorized migration role. The resource worker must receive only CONNECT, schema USAGE and EXECUTE on qauth_security.authorize_request; never table writes or ownership. PUBLIC access is revoked by the migration. The identity service requires separately reviewed, restricted issuance/revocation operations. Do not expose this database function directly to clients: the Rust gate first authenticates all request inputs. Do not use a superuser as the runtime role. Review role grants before staging.
+Use a dedicated database, verified TLS connections, bounded statement/lock/connection timeouts, and restricted database roles. Apply migrations with a dedicated non-login schema owner through an authorized migration role. The resource worker must receive only CONNECT, schema USAGE and EXECUTE on qauth_security.authorize_request_keyed (migration 0012, which wraps authorize_request after the issuer-key registry check); never table writes or ownership. PUBLIC access is revoked by the migration. The identity service requires separately reviewed, restricted issuance/revocation operations. Do not expose this database function directly to clients: the Rust gate first authenticates all request inputs. Do not use a superuser as the runtime role. Review role grants before staging.
 
 ## Issuance contract
 

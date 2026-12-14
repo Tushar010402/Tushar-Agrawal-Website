@@ -11,7 +11,7 @@ This is a **development candidate**, not a qualified authentication platform. `H
   - an authenticated, encrypted token envelope;
   - purpose-separated transcripts;
   - published-vector conformance tests.
-- **PostgreSQL state (migrations 0001–0011):**
+- **PostgreSQL state (migrations 0001–0012):**
   - replay and revocation;
   - code, PKCE and session lifecycle;
   - bounded retention with a deletion watermark;
@@ -58,7 +58,7 @@ The script runs these stages in order:
 1. **Rust:** library tests, then a build of every binary with `oidc-adapter`.
 2. **PostgreSQL:** a fresh PostgreSQL 16 container, then one fresh database per integration test: state, retention, admin, adapter, policy, keys, audit and fencing, concurrency.
 3. **HTTP fixture database:**
-   - migrations 0001–0011, `roles.sql` and one LOGIN per runtime role;
+   - migrations 0001–0012, `roles.sql` and one LOGIN per runtime role;
    - the fixture policy is published and activated through `qauth-admin`;
    - issuer keys come from a sealed keystore generated with `qauth-keys`.
 4. **HTTP flow, Python:** signed handoff, code, token, resource, replay, refresh rotation and reuse revocation, logout. Also issuer key rotation and compromise, a persistent client identity across engine restarts, and a live policy tighten (403) and rollback (200).

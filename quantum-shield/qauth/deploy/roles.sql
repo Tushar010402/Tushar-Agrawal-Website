@@ -1,4 +1,4 @@
--- Apply with schema owner AFTER migrations 0001-0011.
+-- Apply with schema owner AFTER migrations 0001-0012.
 -- The database administrator must create qauth_issuer_runtime,
 -- qauth_resource_runtime, qauth_retention_runtime, qauth_admin_runtime,
 -- qauth_adapter_runtime and qauth_auditor_runtime as distinct NOLOGIN,
@@ -7,8 +7,10 @@
 -- Do not use the migration owner or a superuser for runtime connections.
 BEGIN;
 GRANT USAGE ON SCHEMA qauth_security TO qauth_issuer_runtime,qauth_resource_runtime;
-GRANT EXECUTE ON FUNCTION qauth_security.authorize_request(
-    text,text,bytea,text,bytea,bigint,bigint,bigint,bytea,bytea,bigint,bigint
+-- Resource services call only the key-aware gate (0012); the inner
+-- authorize_request() is reachable only through it.
+GRANT EXECUTE ON FUNCTION qauth_security.authorize_request_keyed(
+    text,text,bytea,text,bytea,bigint,bigint,bigint,bytea,bytea,bigint,bigint,text
 ) TO qauth_resource_runtime;
 
 GRANT SELECT ON qauth_security.scopes,qauth_security.subjects,qauth_security.clients,

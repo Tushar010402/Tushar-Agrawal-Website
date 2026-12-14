@@ -4,13 +4,15 @@
 #![cfg(feature = "postgres-state")]
 
 use postgres::{Client, NoTls};
-use qauth::postgres_state::{PostgresSecurityState, SCHEMA_V1};
+use qauth::postgres_state::{PostgresSecurityState, MIGRATIONS};
 use qauth::request::{RequestSecurityState, SecurityCheck};
 use std::sync::{Arc, Barrier};
 
 const ISSUER: &str = "https://issuer.example.test";
 const GRANT: &str = "0123456789abcdef0123456789abcdef";
 const RESOURCE_ROLE: &str = "qauth_test_resource";
+/// Issuer key ID used by fixtures (not in the registry unless a test adds it).
+const ISSUER_KEY: [u8; 32] = [0x5a; 32];
 
 #[derive(Clone)]
 struct Fixture {
@@ -110,6 +112,7 @@ fn check<'a>(f: &'a Fixture, timestamp: u64, nonce: [u8; 16]) -> SecurityCheck<'
         nonce,
         proof_timestamp_ms: timestamp,
         proof_expires_at_ms: timestamp + 60_000,
+        issuer_key_id: ISSUER_KEY,
     }
 }
 
@@ -146,13 +149,15 @@ fn durable_security_state_integration() {
 
     // The test runner uses the disposable database owner for fixtures only.
     // Resource connections are downgraded to a restricted NOLOGIN role.
-    admin.batch_execute(SCHEMA_V1).unwrap();
+    for (_, sql) in MIGRATIONS {
+        admin.batch_execute(sql).unwrap();
+    }
     admin
         .batch_execute(
             "CREATE ROLE qauth_test_resource NOLOGIN;
          GRANT USAGE ON SCHEMA qauth_security TO qauth_test_resource;
-         GRANT EXECUTE ON FUNCTION qauth_security.authorize_request(
-             text,text,bytea,text,bytea,bigint,bigint,bigint,bytea,bytea,bigint,bigint
+         GRANT EXECUTE ON FUNCTION qauth_security.authorize_request_keyed(
+             text,text,bytea,text,bytea,bigint,bigint,bigint,bytea,bytea,bigint,bigint,text
          ) TO qauth_test_resource;",
         )
         .unwrap();
@@ -247,6 +252,8 @@ fn durable_security_state_integration() {
             .unwrap());
     }
 
+    issuer_key_compromise_gate(&url, &mut admin, &state);
+
     authorization_service_integration(&url, &mut admin);
 
     // Terminate a disposable resource connection. No fail-open fallback.
@@ -270,7 +277,7 @@ fn authorization_service_integration(url: &str, admin: &mut Client) {
     use qauth::authorization::{
         create_code_exchange_proof, create_session_proof, generate_pkce_verifier, pkce_s256,
         AuthorizationService, CodeExchange, SessionOperation, SessionRequest,
-        VerifiedAuthorization, AUTHORIZATION_SCHEMA_V2, SESSION_SCHEMA_V3,
+        VerifiedAuthorization,
     };
     use qauth::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys};
     use qauth::policy::{EvaluationContext, PolicyEngine};
@@ -294,8 +301,6 @@ fn authorization_service_integration(url: &str, admin: &mut Client) {
     )
     .unwrap();
     let client_id = client_public.key_id();
-    admin.batch_execute(AUTHORIZATION_SCHEMA_V2).unwrap();
-    admin.batch_execute(SESSION_SCHEMA_V3).unwrap();
     admin
         .execute(
             "INSERT INTO qauth_security.scopes(tenant,issuer) VALUES($1,$2)",
@@ -584,4 +589,192 @@ fn authorization_service_integration(url: &str, admin: &mut Client) {
         .unwrap()
         .get(0);
     assert_eq!(grants, 1);
+}
+
+/// Migration 0012: the registry's compromise flag is enforced inside the
+/// atomic authorization on every connection, independent of any local
+/// keyring, and serializes with the compromise update.
+fn issuer_key_compromise_gate(url: &str, admin: &mut Client, state: &PostgresSecurityState) {
+    let f = seed(admin, "tenant-key-compromise", false);
+    let key_hex = hex::encode(ISSUER_KEY);
+    let record = |db: &mut Client, compromised: bool, verify_until: i64| {
+        db.execute(
+            "SELECT qauth_security.admin_record_issuer_key($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+            &[
+                &f.tenant,
+                &ISSUER,
+                &key_hex,
+                &"ed25519-public",
+                &"mldsa-public",
+                &100_i64,
+                &100_i64,
+                &(verify_until.min(i64::MAX - 1)),
+                &verify_until,
+                &compromised,
+            ],
+        )
+    };
+    let far = (clock_ms(admin) / 1000) as i64 + 86_400;
+    // Unregistered key: the registry is a deny list, request accepted.
+    assert!(state
+        .check_and_consume(&check(&f, clock_ms(admin), rand::random()))
+        .unwrap());
+    record(admin, false, far).unwrap();
+    // Registered, good window: accepted. Malformed key IDs never reach SQL as
+    // non-hex, but the function refuses them anyway (checked below by role).
+    assert!(state
+        .check_and_consume(&check(&f, clock_ms(admin), rand::random()))
+        .unwrap());
+    let mut other = check(&f, clock_ms(admin), rand::random());
+    let other_key = [0x11u8; 32];
+    other.issuer_key_id = other_key;
+    assert!(state.check_and_consume(&other).unwrap());
+
+    // A compromise held open in one transaction blocks authorization of that
+    // key (FOR SHARE vs FOR UPDATE) and, once committed, refuses it.
+    let mut operator = connect(url);
+    let mut tx = operator.transaction().unwrap();
+    tx.execute(
+        "SELECT qauth_security.admin_record_issuer_key($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+        &[
+            &f.tenant,
+            &ISSUER,
+            &key_hex,
+            &"ed25519-public",
+            &"mldsa-public",
+            &100_i64,
+            &100_i64,
+            &far,
+            &far,
+            &true,
+        ],
+    )
+    .unwrap();
+    let ts = clock_ms(admin);
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let waiter = std::thread::scope(|scope| {
+        let h = scope.spawn(|| {
+            let mut conn = resource_connection(url);
+            let pid: i32 = conn
+                .query_one("SELECT pg_backend_pid()", &[])
+                .unwrap()
+                .get(0);
+            let racing = PostgresSecurityState::new(conn);
+            ready_tx.send(pid).unwrap();
+            let started = std::time::Instant::now();
+            let ok = racing
+                .check_and_consume(&check(&f, ts, rand::random()))
+                .unwrap();
+            (ok, started.elapsed())
+        });
+        let pid = ready_rx.recv().unwrap();
+        // Wait until the racing backend is blocked on the registry row lock.
+        let mut blocked = false;
+        for _ in 0..100 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            blocked = admin
+                .query_one(
+                    "SELECT coalesce(wait_event_type = 'Lock', false)
+                     FROM pg_stat_activity WHERE pid = $1",
+                    &[&pid],
+                )
+                .unwrap()
+                .get(0);
+            if blocked {
+                break;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        tx.commit().unwrap();
+        (h.join().unwrap(), blocked)
+    });
+    assert!(waiter.1, "authorization must block on the open compromise");
+    let waiter = waiter.0;
+    assert!(
+        !waiter.0,
+        "authorization serialized after the compromise must refuse"
+    );
+    assert!(
+        waiter.1 >= std::time::Duration::from_millis(250),
+        "authorization must wait for the open compromise"
+    );
+    for _ in 0..3 {
+        assert!(!state
+            .check_and_consume(&check(&f, clock_ms(admin), rand::random()))
+            .unwrap());
+    }
+    // Other keys of the same tenant are unaffected; compromise is sticky.
+    let mut other = check(&f, clock_ms(admin), rand::random());
+    other.issuer_key_id = other_key;
+    assert!(state.check_and_consume(&other).unwrap());
+    assert!(record(admin, false, far).is_err());
+
+    // Planned retirement: past verify_until is refused as well.
+    let g = seed(admin, "tenant-key-retired", false);
+    let now = (clock_ms(admin) / 1000) as i64;
+    admin
+        .execute(
+            "SELECT qauth_security.admin_record_issuer_key($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+            &[
+                &g.tenant,
+                &ISSUER,
+                &key_hex,
+                &"ed25519-public",
+                &"mldsa-public",
+                &100_i64,
+                &100_i64,
+                &(now - 10),
+                &(now - 1),
+                &false,
+            ],
+        )
+        .unwrap();
+    assert!(!state
+        .check_and_consume(&check(&g, clock_ms(admin), rand::random()))
+        .unwrap());
+
+    // The resource role cannot call the unkeyed function directly, and the
+    // keyed one refuses a malformed key ID.
+    let mut resource = resource_connection(url);
+    assert!(resource
+        .query_one(
+            "SELECT qauth_security.authorize_request($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+            &[
+                &g.tenant,
+                &ISSUER,
+                &g.subject,
+                &GRANT,
+                &&g.rid[..],
+                &g.issued,
+                &g.issued,
+                &g.expires,
+                &&g.client[..],
+                &&rand::random::<[u8; 16]>()[..],
+                &0_i64,
+                &60_000_i64,
+            ],
+        )
+        .is_err());
+    let refused: Option<bool> = resource
+        .query_one(
+            "SELECT qauth_security.authorize_request_keyed($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+            &[
+                &g.tenant,
+                &ISSUER,
+                &g.subject,
+                &GRANT,
+                &&g.rid[..],
+                &g.issued,
+                &g.issued,
+                &g.expires,
+                &&g.client[..],
+                &&rand::random::<[u8; 16]>()[..],
+                &(clock_ms(admin) as i64),
+                &(clock_ms(admin) as i64 + 60_000),
+                &"NOT-HEX",
+            ],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!(refused, Some(false));
 }
