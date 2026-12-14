@@ -76,20 +76,26 @@ Noise is a weak lever by comparison (E5, dimension 768, q = 3329): η from 1 to 
 
 ## 4. The asymptotic BKZ model, measured (E7)
 
-`experiments/bkz_empirical.py` runs fplll's BKZ on random q-ary lattices and compares the root-Hermite factor actually achieved with δ(β). Medians over 5 instances:
+`experiments/bkz_empirical.py` runs fplll's BKZ on random q-ary lattices and compares the root-Hermite factor actually achieved with δ(β). Medians over 5 instances at every point, four dimensions, block sizes 10–60 (220 records):
 
-| dim | β | δ measured | δ predicted | ratio |
-|---|---|---|---|---|
-| 90 | 20 | 1.01385 | 1.00965 | 1.0042 |
-| 90 | 40 | 1.01098 | 1.01254 | 0.9985 |
-| 90 | 60 | 1.01016 | 1.01145 | 0.9987 |
-| 120 | 20 | 1.01395 | 1.00965 | 1.0043 |
-| 120 | 40 | 1.01105 | 1.01254 | 0.9985 |
-| 120 | 60 | 1.00928 | 1.01145 | 0.9978 |
+| β | δ measured (dim 90 / 120 / 150 / 180) | δ predicted | ratio range |
+|---|---|---|---|
+| 10 | 1.01661 / 1.01688 / 1.01779 / 1.01894 | 0.98947 | 1.027–1.030 |
+| 20 | 1.01385 / 1.01395 / 1.01530 / 1.01659 | 1.00965 | 1.004–1.007 |
+| 30 | 1.01223 / 1.01167 / 1.01266 / 1.01370 | 1.01240 | 0.999–1.001 |
+| 40 | 1.01098 / 1.01105 / 1.01189 / 1.01289 | 1.01254 | 0.998–1.000 |
+| 50 | 1.01066 / 1.01019 / 1.01106 / 1.01163 | 1.01206 | 0.998–1.000 |
+| 60 | 1.01016 / 1.00928 / 1.00988 / 1.01067 | 1.01145 | 0.998–0.999 |
 
-Two things are visible. First, the formula is **non-monotonic below β ≈ 50** — it predicts a *larger* δ at β = 40 than at β = 20, which is not how BKZ behaves — confirming that it is an asymptotic and must not be evaluated in that range. (The estimator therefore starts its search at β = 50.) Second, in the regime where it is meant to apply, measured and predicted δ agree to within 0.2%, with real BKZ very slightly *stronger* than predicted.
+Three things are visible.
 
-**Limit, stated plainly:** these are block sizes ≤ 60 in dimension ≤ 150. ML-KEM and ML-DSA need β ≈ 400–900. This experiment cannot validate the extrapolation into that range; it checks that the model is sound at the bottom edge of its domain and identifies where it is invalid. Solving toy instances is not evidence about standardised parameters.
+First, **the formula is not merely imprecise at small β, it is impossible**: at β = 10 it returns δ = 0.98947, below 1, which no lattice basis can achieve. It is also non-monotonic from β = 10 to β = 40, predicting a *larger* δ at β = 40 than at β = 20, which is not how BKZ behaves. It is an asymptotic and must not be evaluated in that range; the estimator therefore starts its search at β = 50.
+
+Second, in the regime where it is meant to apply, measurement and prediction agree to within **0.2%** at every one of the four dimensions (β = 50: 0.9981–0.9996; β = 60: 0.9978–0.9992), with real BKZ very slightly *stronger* than predicted — the conservative direction for an attacker, the optimistic one for a defender.
+
+Third, the agreement **improves with dimension** (dim 180 sits at 0.999–1.000 where dim 120 sits at 0.998), which is the right direction for an asymptotic but is four data points, not a trend worth extrapolating.
+
+**Limit, stated plainly:** these are block sizes ≤ 60 in dimension ≤ 180. ML-KEM and ML-DSA need β ≈ 400–900. This experiment cannot validate the extrapolation into that range; it checks that the model is sound at the bottom edge of its domain and identifies where it is invalid. Solving toy instances is not evidence about standardised parameters.
 
 ## 5. The decryption-failure constraint, and the real frontier
 
