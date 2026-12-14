@@ -84,6 +84,14 @@ QAuth compact breaks down as:
 
 ### 4a. Interleaved, thread CPU time (primary result; `data/interleaved-session1.txt`)
 
+> **R2 reproduction (2026-12-14):** on a quieter Linux EPYC host (`LINUX-BENCHMARK-REPRODUCTION.md`):
+> - bytes reproduce exactly;
+> - compact/full and compact/hybrid ratios reproduce (about 0.46);
+> - compact vs the **equally cached** control is about 0.80, not 0.71;
+> - compact vs ML-DSA-only PQ profiles is about 0.79, not 0.63–0.68.
+>
+> Use the Linux figures for those three comparisons.
+
 **Setup:**
 - 150 rounds;
 - in each round, every profile in a fresh random order;
