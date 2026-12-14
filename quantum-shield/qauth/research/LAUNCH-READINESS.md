@@ -4,6 +4,8 @@
 
 **Verdict: not ready for public launch or commercial use.** The research shows a working, measurable design. Every gate between it and a launch is listed below, with its owner.
 
+> **Superseded in part (2026-12-14).** Several rows below have moved since this was written: TLC has been run, the benchmarks have been reproduced on clean hardware with four corrections, the ML-DSA provider question is decided, and PostgreSQL 16 integration passes. `CONSOLIDATED-SECURITY-REPORT.md` §4 carries the current gate table; this file is kept as the R1-era record.
+
 ## 1. Gate status
 
 | Gate | Status | Blocker / owner |
