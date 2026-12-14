@@ -67,6 +67,10 @@ The first attempt to run TLC (during sprint R1) was refused by the session permi
 
 `QAuthKeyProp.tla` with `MCQAuthKeyProp.tla` and `KP-*.cfg` refine this model with per-instance keyrings, reloads and attacker-allowlisted tokens. The refinement shows that S3 held only in the abstraction, not in the code, until migration 0012. Details, TLC results and the independent checker are in [KEY-PROPAGATION.md](KEY-PROPAGATION.md).
 
+### Check-to-commit window in transaction authorization (R3, 2026-12-14)
+
+`QAuthTxnWindow.tla` + `TW-*.cfg`, written up in `TRANSACTION-WINDOW.md`. A general model of the gap between an authorization decision and the commit of its effect — the class R2-F1 belonged to. It was built to test whether the obvious fix for two measured counterexamples is sufficient. It is not: re-checking plus `FOR SHARE` closes approver validity and **still lets an expired intent execute**, because a row lock can pin mutable state but nothing can pin the clock. Expiry has to be tested inside the writing statement. The model reproduces both measured counterexamples before any conclusion is drawn from it.
+
 ## Scope and limits
 
 - The model is a bounded abstraction, not a proof for unbounded instances, nonces or tokens.
