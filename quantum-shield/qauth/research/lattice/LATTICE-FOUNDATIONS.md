@@ -2,9 +2,18 @@
 
 **Question the owner asked:** can changing the mathematical dimensions of our post-quantum primitives make them stronger or more efficient?
 
-**Short answer, with numbers below:** not by tuning dimensions. The dimension split between polynomial degree and module rank is **security-neutral**; the modulus, not the dimension, is the dominant lever; and once the decryption-failure constraint is enforced, the standardised ML-KEM sets are already the minimum-size choice in a 512-candidate neighbourhood. The useful finding is *where the levers actually are*, and a measured verification result (`VERIFICATION-AMORTISATION.md`) that bears on an open provider decision.
+**Short answer, with numbers below:** not by tuning dimensions. The split between polynomial degree and module rank **does not move the estimate at all**; the modulus, not the dimension, is the dominant lever; and once the decryption-failure constraint is enforced, the standardised ML-KEM sets are the minimum-size choice everywhere in the 512-candidate grid searched here. Every number below is the output of a **cost model**, not a security guarantee — see §0. The useful finding is *where the levers actually are*, and a measured verification result (`VERIFICATION-AMORTISATION.md`) that bears on an open provider decision.
 
 Everything here uses published parameters and public synthetic instances. Nothing targets a real key or system.
+
+## 0. What these numbers are, and are not
+
+Read this before any table below.
+
+- **"Bits" here means core-SVP cost-model output, not proven security.** The core-SVP ("2016 estimate") methodology deliberately counts the cost of a *single* SVP call in dimension β and ignores everything else: the polynomially many SVP calls BKZ actually makes, the memory and communication cost of sieving (which push real attacks *harder*), and improvements such as dimensions-for-free and better sieves (which push them *easier*). It is a deliberately conservative yardstick for **comparing** parameter sets, which is exactly what this study does with it. It is not a lower bound on the work an attacker must do.
+- **Reproducing the published tables validates my implementation, not the model.** §1 shows my estimator agreeing with Kyber's and Dilithium's published figures within one bit. That demonstrates I implemented the same model they did. It says nothing about whether the model is correct; if the model is wrong, I reproduce the error faithfully.
+- **"Best known attacks" is a statement about the state of cryptanalysis**, which can change. Nothing here is a theorem about hardness.
+- **No result here is evidence about breaking anything.** The empirical work in §4 is on toy lattices far below any standardised parameter set.
 
 ## 1. The estimator, and its validation
 
@@ -29,7 +38,7 @@ Sources: Kyber round-3 specification Table 4; Dilithium round-3 specification, "
 
 **Deliberately not reimplemented:** the MSIS/forgery side of ML-DSA. Dilithium Appendix C.3 estimates an ℓ∞-norm SIS instance with a zone-based probabilistic model (q-vectors make the ℓ2 relaxation useless: a naive ℓ2 bound makes the problem look trivially easy, which an early version of this estimator duly reported). Published SIS numbers are used where the SIS side matters, and sweeps that would change the SIS instance hold γ1, γ2 and τ fixed.
 
-## 2. Dimension allocation is security-neutral (E2)
+## 2. Dimension allocation does not move the estimate (E2)
 
 Fixing the total lattice dimension and splitting it differently between ring degree and module rank:
 
@@ -44,7 +53,9 @@ Fixing the total lattice dimension and splitting it differently between ring deg
 
 Identical, by construction: the best known attacks flatten the module to a plain lattice of dimension degree×rank, so the estimator cannot see the split. The Dilithium spec says the same in prose ("we do not currently have any way of exploiting this ring structure").
 
-**Consequence.** Choosing degree 256 with rank k, rather than one big ring, is an *engineering* decision — NTT friendliness, code reuse across security levels, granularity of scaling — not a security decision. Raising the degree at fixed total dimension buys exactly zero estimated bits. This is the first thing to tell anyone who proposes "higher dimensions" as a security improvement.
+**Consequence.** Choosing degree 256 with rank k, rather than one big ring, is an *engineering* decision — NTT friendliness, code reuse across security levels, granularity of scaling. Raising the degree at fixed total dimension buys exactly zero estimated bits. This is the first thing to tell anyone who proposes "higher dimensions" as a security improvement.
+
+Note the precise claim: the *estimate* is invariant, because the model flattens the module before it computes anything. That is weaker than "the security is identical". Two parameter sets the model cannot distinguish could still differ under an attack that exploits ring structure — none is known, which is why the model ignores it.
 
 **Caveat that matters.** This is a statement about *best known attacks*. Structured lattices carry an assumption that their extra algebraic structure is not exploitable; if that ever breaks, the unstructured split is the safer one, and this table would stop being flat. The flatness is evidence about the state of cryptanalysis, not a theorem.
 
@@ -89,7 +100,11 @@ Noise is a weak lever by comparison (E5, dimension 768, q = 3329): η from 1 to 
 
 Three things are visible.
 
-First, **the formula is not merely imprecise at small β, it is impossible**: at β = 10 it returns δ = 0.98947, below 1, which no lattice basis can achieve. It is also non-monotonic from β = 10 to β = 40, predicting a *larger* δ at β = 40 than at β = 20, which is not how BKZ behaves. It is an asymptotic and must not be evaluated in that range; the estimator therefore starts its search at β = 50.
+First, **the formula badly underpredicts δ at small β**: at β = 10 it returns 0.98947 while measurement gives 1.0166–1.0189, a ratio of 1.027–1.030. It is also non-monotonic from β = 10 to β = 40, predicting a *larger* δ at β = 40 than at β = 20, which is not how BKZ behaves. It is an asymptotic and must not be evaluated in that range; the estimator therefore starts its search at β = 50.
+
+> **Correction (an earlier version of this document was wrong here).** That version argued the formula was "impossible" below β ≈ 50 because it returns δ < 1, "which no lattice basis can achieve". **That reasoning is false, and it is false in a way that matters.** A root-Hermite factor below 1 simply means a vector shorter than vol(L)^(1/d), which many lattices have: `diag(1, 100)` in dimension 2 has λ₁ = 1 against vol^(1/2) = 10, so δ = 0.3162. Worse, δ < 1 is the normal case for *exactly the lattices this estimator is about* — the planted vector in the primal uSVP embedding has δ = 0.99971 (ML-KEM-512), 0.99992 (ML-KEM-768) and 0.99819 (ML-DSA-65 MLWE). Finding a vector with δ < 1 **is the attack**, not an impossibility. Even for random lattices the Gaussian heuristic gives λ₁ ≈ √(d/2πe)·vol^(1/d), which is below vol^(1/d) whenever d < 2πe ≈ 17.08, so δ < 1 is expected in low dimension. δ(β) < 1 for β < 12.80 is a direct consequence of that same √(β/2πe) factor in the formula — unremarkable, not absurd.
+>
+> The practical conclusion is unchanged: do not evaluate this formula below β ≈ 50, and the estimator does not. But the conclusion now rests on the measured 2.7–3.0% error and the non-monotonicity, which is what the experiment actually shows. The discarded argument was the more striking-sounding one, which is precisely why it needed checking.
 
 Second, in the regime where it is meant to apply, measurement and prediction agree to within **0.2%** at every one of the four dimensions (β = 50: 0.9981–0.9996; β = 60: 0.9978–0.9992), with real BKZ very slightly *stronger* than predicted — the conservative direction for an attacker, the optimistic one for a defender.
 
@@ -121,7 +136,7 @@ Within 3–4.7 bits of the published values and consistently *optimistic*, so th
 
 - Under a plain δ < 2^-128 rule, one candidate appears to beat ML-KEM-1024: `du = 10` instead of 11 saves **128 ciphertext bytes at identical 255.2-bit security**, with δ = 2^-145.3.
 - But the Kyber designers state a stricter target for levels 3 and 5: "decryption failure for our level 3 and 5 parameter sets is less than 2^-160". Applying *their* rule, that candidate is out.
-- Under δ ≤ 2^-160, **ML-KEM-768 and ML-KEM-1024 are the minimum-byte points in the entire space** at their security levels. ML-KEM-512 is on the frontier too.
+- Under δ ≤ 2^-160, **ML-KEM-768 and ML-KEM-1024 are the minimum-byte points of the 512-candidate grid** at their estimated security levels. ML-KEM-512 is on the frontier too.
 
 | k = 4, ≥ 255 bits, δ ≤ 2^-160, sorted by bytes | bytes | bits | log2 δ |
 |---|---|---|---|
@@ -129,16 +144,16 @@ Within 3–4.7 bits of the published values and consistently *optimistic*, so th
 | du=11, dv=6 | 3168 | 255.2 | −187.8 |
 | du=12, dv=4 | 3232 | 255.2 | −183.6 |
 
-**Finding.** The standardised sets are Pareto-optimal in this neighbourhood once the designers' own failure target is enforced. The only "improvement" parameter tuning offers is a 128-byte ciphertext saving bought by relaxing the level-5 failure probability from 2^-160 to ~2^-145 — a trade the designers explicitly declined. We report it as a measured trade-off, not as an improvement, and we do not propose it for any product.
+**Finding, stated at the strength the evidence supports.** No candidate *in this grid* dominates the standardised sets once the designers' own failure target is enforced. The grid is a rectangular sweep of k, η1, η2, du and dv around the standard sets at fixed n = 256 and q = 3329; it does not vary n or q, and it is a search, not a proof of optimality. Both axes are model outputs: estimated bits from §0's cost model and δ from a model validated to ±5 bits. What this rules out is the specific hope that an easy retune of these five parameters would give QAuth equal security in fewer bytes. The only "improvement" parameter tuning offers is a 128-byte ciphertext saving bought by relaxing the level-5 failure probability from 2^-160 to ~2^-145 — a trade the designers explicitly declined. We report it as a measured trade-off, not as an improvement, and we do not propose it for any product.
 
 ## 6. What this rules out, and where the remaining leverage is
 
 Ruled out by measurement, not by opinion:
 
-1. Raising the ring degree at fixed total dimension: **exactly zero** security gain.
-2. Adding dimension: works, but costs size proportionally and is 1.6× less efficient at a large modulus.
+1. Raising the ring degree at fixed total dimension: **exactly zero** change in the estimate.
+2. Adding dimension: raises the estimate, but costs size proportionally and is 1.6× less efficient at a large modulus.
 3. Raising the noise: diminishing returns, and it spends the failure budget.
-4. Retuning ML-KEM parameters for size at equal security: nothing available under the designers' stated constraints.
+4. Retuning these five ML-KEM parameters for size at equal estimated security: nothing available in the searched grid under the designers' stated constraints.
 
 Leverage that remains, in order of measured promise:
 
