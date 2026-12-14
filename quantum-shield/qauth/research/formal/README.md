@@ -46,14 +46,22 @@ java -cp tla2tools.jar tlc2.TLC -config MC-control-nonatomic.cfg MCQAuthState.tl
 java -cp tla2tools.jar tlc2.TLC -config MC-control-cache-ignores-key.cfg MCQAuthState.tla   # expect a violation
 ```
 
-## Status
+## Status: executed 2026-12-14
 
-The model and configurations are written. **TLC has not been run yet.** On the development machine, running the downloaded `tla2tools.jar` was refused by the session's permission policy, so this needs to be run with owner permission.
+TLC version: `TLC2 Version 2026.12.13.190036 (rev: 5b5eae3)`, from the official tlaplus GitHub release asset `tla2tools.jar`. SHA-256 of the asset: `a44d1d017b5f3c3c3e55434793e4ab35e740d08f3da2327b4733a184f90ed8b6`. Java 11, 4 workers.
 
-Until it runs, none of S1–S6 counts as model-checked. The repository's tests remain the evidence:
+Raw output is in `research/security-innovation/RAW-EVIDENCE/formal/`.
 
-- the PostgreSQL concurrency races (10 out of 10 repeated runs passed);
-- the distributed-replay and revocation experiments in `research/experiments/`.
+| Configuration | Result | States | Notes |
+|---|---|---|---|
+| `MC-safe.cfg` | **No error**: S1–S6 hold | 795,649 generated, 144,896 distinct, depth 13 | Complete search of the finite instance |
+| `MC-control-nonatomic.cfg` | **Violates S2** `NoAcceptanceWhenRevoked` (expected) | 457 distinct before the counterexample | Acceptance committed after a concurrent revocation |
+| `MC-control-nonatomic-replay.cfg` | **Violates S1** `NonceSingleUse` (expected) | 1,513 distinct | Two instances pass the check before either reserves, so one nonce is accepted twice |
+| `MC-control-cache-ignores-key.cfg` | **Violates S3** `NoAcceptanceAfterCompromise` (expected) | 876 distinct | Full acceptance, then compromise, then a compact acceptance |
+
+The safe configuration passes, and each negative control fails on the property it was designed to break. The model is therefore sensitive to the two design decisions it is meant to check.
+
+The first attempt to run TLC (during sprint R1) was refused by the session permission policy. The run above was made after the owner explicitly requested it.
 
 ## Scope and limits
 
