@@ -1,0 +1,7 @@
+{"check":"current_mldsa_component_is_separable","holds":true,"note":"QAuth-current ML-DSA half verifies standalone over the transcript (weak non-separability: relies only on the domain prefix and no key reuse)"}
+{"check":"composite_mldsa_not_separable_emptyctx_over_mprime","holds":true,"note":"composite ML-DSA half rejected by an empty-ctx verifier over M'"}
+{"check":"composite_mldsa_not_separable_over_message","holds":true,"note":"composite ML-DSA half rejected over the original message M"}
+{"check":"composite_mldsa_bound_to_label_ctx","holds":true,"note":"composite ML-DSA half verifies only with ctx=Label over M'"}
+{"check":"composite_ed25519_half_still_weakly_separable_over_mprime","holds":true,"note":"composite Ed25519 half verifies standalone over M' (weak non-separability only; same class as QAuth-current). The composite improves the PQ component, not the classical one"}
+{"check":"current_ed25519_component_is_separable","holds":true,"note":"QAuth-current Ed25519 half verifies standalone over the transcript"}
+VERDICT AS_EXPECTED
