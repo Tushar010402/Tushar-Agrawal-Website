@@ -1,0 +1,15 @@
+# Verify the audit hash chain and ship the head hash off-host (template).
+# Exit status 1 means the chain is broken: alert.
+[Unit]
+Description=QAuth audit chain verification
+
+[Service]
+Type=oneshot
+User=qauth-auditor
+EnvironmentFile=/etc/qauth/qauth-auditor.env
+ExecStart=/bin/sh -c '/opt/qauth/bin/qauth-admin audit-verify </dev/null | /usr/bin/logger -t qauth-audit-verify'
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=

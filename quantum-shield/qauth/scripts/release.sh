@@ -5,6 +5,13 @@
 
 set -e
 
+# Publishing is not authorized on the development branch (HANDOFF.md §1).
+# This guard stays until the owner approves a release after qualification.
+if [[ "${QAUTH_RELEASE_APPROVED:-}" != "owner-approved-after-qualification" ]]; then
+    echo "Refusing to run: package publication is not authorized (see HANDOFF.md and spec/RELEASE-AND-MIGRATION.md)." >&2
+    exit 1
+fi
+
 VERSION="${1:-0.1.0}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 QAUTH_DIR="$(dirname "$SCRIPT_DIR")"

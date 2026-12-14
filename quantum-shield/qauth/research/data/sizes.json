@@ -1,0 +1,264 @@
+{
+ "note": "Per-request authentication header bytes for one synthetic payment request; HPACK via python hpack (RFC 7541, Huffman on); next = second request on the same connection with a fresh proof.",
+ "profiles": [
+  {
+   "profile": "bearer-jwt-eddsa",
+   "properties": "no PoP; stolen token usable; no body binding; no replay protection",
+   "accepted": true,
+   "replay_refused": false,
+   "body_tamper_refused": false,
+   "header_field_bytes": {
+    "authorization": 580
+   },
+   "http1_bytes": 580,
+   "hpack": {
+    "http1": 580,
+    "hpack_first": 458,
+    "hpack_next_4k": 1,
+    "hpack_next_64k": 1
+   }
+  },
+  {
+   "profile": "bearer-jwt-es256",
+   "properties": "no PoP; stolen token usable; no body binding; no replay protection",
+   "accepted": true,
+   "replay_refused": false,
+   "body_tamper_refused": false,
+   "header_field_bytes": {
+    "authorization": 580
+   },
+   "http1_bytes": 580,
+   "hpack": {
+    "http1": 580,
+    "hpack_first": 458,
+    "hpack_next_4k": 1,
+    "hpack_next_64k": 1
+   }
+  },
+  {
+   "profile": "dpop-eddsa",
+   "properties": "PoP per request (method+URI+token hash); body NOT covered; jti replay set; JWK in every proof",
+   "accepted": true,
+   "replay_refused": true,
+   "body_tamper_refused": false,
+   "header_field_bytes": {
+    "authorization": 658,
+    "dpop": 473
+   },
+   "http1_bytes": 1131,
+   "hpack": {
+    "http1": 1131,
+    "hpack_first": 903,
+    "hpack_next_4k": 376,
+    "hpack_next_64k": 376
+   }
+  },
+  {
+   "profile": "dpop-es256",
+   "properties": "PoP per request (method+URI+token hash); body NOT covered; jti replay set; JWK in every proof",
+   "accepted": true,
+   "replay_refused": true,
+   "body_tamper_refused": false,
+   "header_field_bytes": {
+    "authorization": 658,
+    "dpop": 535
+   },
+   "http1_bytes": 1193,
+   "hpack": {
+    "http1": 1193,
+    "hpack_first": 952,
+    "hpack_next_4k": 427,
+    "hpack_next_64k": 427
+   }
+  },
+  {
+   "profile": "mtls-bound-jwt-eddsa",
+   "properties": "channel-bound (TLS client cert); no per-request signature; body integrity only in-channel; TLS terminators break binding",
+   "accepted": true,
+   "replay_refused": false,
+   "body_tamper_refused": false,
+   "header_field_bytes": {
+    "authorization": 667
+   },
+   "http1_bytes": 667,
+   "hpack": {
+    "http1": 667,
+    "hpack_first": 526,
+    "hpack_next_4k": 1,
+    "hpack_next_64k": 1
+   }
+  },
+  {
+   "profile": "httpsig-digest-eddsa",
+   "properties": "PoP per request over method, URI, body digest and token; nonce replay set; registered keyid",
+   "accepted": true,
+   "replay_refused": true,
+   "body_tamper_refused": true,
+   "header_field_bytes": {
+    "authorization": 619,
+    "content-digest": 72,
+    "signature-input": 167,
+    "signature": 108
+   },
+   "http1_bytes": 966,
+   "hpack": {
+    "http1": 966,
+    "hpack_first": 762,
+    "hpack_next_4k": 202,
+    "hpack_next_64k": 202
+   }
+  },
+  {
+   "profile": "bearer-jwt-mldsa65",
+   "properties": "no PoP; stolen token usable; no body binding; no replay protection",
+   "accepted": true,
+   "replay_refused": false,
+   "body_tamper_refused": false,
+   "header_field_bytes": {
+    "authorization": 4912
+   },
+   "http1_bytes": 4912,
+   "hpack": {
+    "http1": 4912,
+    "hpack_first": 3924,
+    "hpack_next_4k": 3924,
+    "hpack_next_64k": 1
+   }
+  },
+  {
+   "profile": "pq-dpop-mldsa65",
+   "properties": "PoP per request (method+URI+token hash); body NOT covered; jti replay set; JWK in every proof",
+   "accepted": true,
+   "replay_refused": true,
+   "body_tamper_refused": false,
+   "header_field_bytes": {
+    "authorization": 4990,
+    "dpop": 8223
+   },
+   "http1_bytes": 13213,
+   "hpack": {
+    "http1": 13213,
+    "hpack_first": 10615,
+    "hpack_next_4k": 10615,
+    "hpack_next_64k": 6634
+   }
+  },
+  {
+   "profile": "hybrid-dpop-reference",
+   "properties": "PoP per request (method+URI+token hash); body NOT covered; jti replay set; JWK in every proof",
+   "accepted": true,
+   "replay_refused": true,
+   "body_tamper_refused": false,
+   "header_field_bytes": {
+    "authorization": 5086,
+    "dpop": 8387
+   },
+   "http1_bytes": 13473,
+   "hpack": {
+    "http1": 13473,
+    "hpack_first": 10843,
+    "hpack_next_4k": 10828,
+    "hpack_next_64k": 6764
+   }
+  },
+  {
+   "profile": "pq-httpsig-digest-mldsa65",
+   "properties": "PoP per request over method, URI, body digest and token; nonce replay set; registered keyid",
+   "accepted": true,
+   "replay_refused": true,
+   "body_tamper_refused": true,
+   "header_field_bytes": {
+    "authorization": 4951,
+    "content-digest": 72,
+    "signature-input": 169,
+    "signature": 4432
+   },
+   "http1_bytes": 9624,
+   "hpack": {
+    "http1": 9624,
+    "hpack_first": 7713,
+    "hpack_next_4k": 7715,
+    "hpack_next_64k": 3700
+   }
+  },
+  {
+   "profile": "hybrid-httpsig-digest-reference",
+   "properties": "PoP per request over method, URI, body digest and token; nonce replay set; registered keyid",
+   "accepted": true,
+   "replay_refused": true,
+   "body_tamper_refused": true,
+   "header_field_bytes": {
+    "authorization": 5047,
+    "content-digest": 72,
+    "signature-input": 319,
+    "signature": 4529
+   },
+   "http1_bytes": 9967,
+   "hpack": {
+    "http1": 9967,
+    "hpack_first": 7999,
+    "hpack_next_4k": 7999,
+    "hpack_next_64k": 3894
+   }
+  },
+  {
+   "profile": "hybrid-httpsig-digest-reference-cached",
+   "properties": "PoP per request over method, URI, body digest and token; nonce replay set; registered keyid",
+   "accepted": true,
+   "replay_refused": true,
+   "body_tamper_refused": true,
+   "header_field_bytes": {
+    "authorization": 5047,
+    "content-digest": 72,
+    "signature-input": 319,
+    "signature": 4529
+   },
+   "http1_bytes": 9967,
+   "hpack": {
+    "http1": 9967,
+    "hpack_first": 7977,
+    "hpack_next_4k": 7997,
+    "hpack_next_64k": 3904
+   }
+  },
+  {
+   "profile": "qauth-v3-full",
+   "properties": "hybrid Ed25519+ML-DSA-65 token and per-request PoP over method, target, body and token; encrypted claims; live policy; nonce replay",
+   "accepted": true,
+   "replay_refused": true,
+   "body_tamper_refused": true,
+   "header_field_bytes": {
+    "authorization": 5234,
+    "x-qauth-proof": 4548,
+    "x-qauth-ed25519": 62,
+    "x-qauth-mldsa65": 2622
+   },
+   "http1_bytes": 12466,
+   "hpack": {
+    "http1": 12466,
+    "hpack_first": 9947,
+    "hpack_next_4k": 9933,
+    "hpack_next_64k": 3619
+   }
+  },
+  {
+   "profile": "qauth-v3-compact",
+   "properties": "hybrid Ed25519+ML-DSA-65 token and per-request PoP over method, target, body and token; encrypted claims; live policy; nonce replay",
+   "accepted": true,
+   "replay_refused": true,
+   "body_tamper_refused": true,
+   "header_field_bytes": {
+    "authorization": 70,
+    "x-qauth-proof": 4548,
+    "x-qauth-client-key-id": 68
+   },
+   "http1_bytes": 4686,
+   "hpack": {
+    "http1": 4686,
+    "hpack_first": 3723,
+    "hpack_next_4k": 3726,
+    "hpack_next_64k": 3621
+   }
+  }
+ ]
+}

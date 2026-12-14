@@ -1,0 +1,43 @@
+# QAuth issuer/resource reference service (template; not validated with
+# systemd-analyze on the development Mac). Secrets come from systemd
+# credentials, never from the unit or the environment file.
+[Unit]
+Description=QAuth HTTP service (experimental)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=qauth
+Group=qauth
+EnvironmentFile=/etc/qauth/qauth-http.env
+# 0600 credential files, readable only by this unit at $CREDENTIALS_DIRECTORY.
+LoadCredential=keystore.kek:/etc/qauth/credentials/keystore.kek
+LoadCredential=adapter.public.json:/etc/qauth/credentials/adapter.public.json
+Environment=QAUTH_KEYSTORE_KEK_FILE=%d/keystore.kek
+Environment=QAUTH_ADAPTER_PUBLIC_KEY_FILE=%d/adapter.public.json
+ExecStart=/opt/qauth/bin/qauth-http
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadOnlyPaths=/var/lib/qauth/keystore
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

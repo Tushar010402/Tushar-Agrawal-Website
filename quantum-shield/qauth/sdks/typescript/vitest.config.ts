@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // Do not inherit the website's root PostCSS/Tailwind config.
+  css: { postcss: {} },
   test: {
     globals: true,
     environment: 'node',

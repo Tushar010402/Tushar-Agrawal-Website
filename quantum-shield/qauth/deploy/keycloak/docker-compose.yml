@@ -1,0 +1,19 @@
+# Disposable local Keycloak for QAuth OIDC adapter qualification (manual use).
+# mac-validation.sh starts its own throwaway container when
+# QAUTH_RUN_KEYCLOAK_FIXTURE=1; this file is for interactive exploration.
+# Loopback only. Generate the realm first:
+#   QAUTH_KC_CLIENT_SECRET=... QAUTH_KC_USER_PASSWORD=... \
+#   QAUTH_KC_REDIRECT=https://login.example.test/v3/oidc/callback \
+#   python3 make_realm.py ./realm/qauth-dev.json
+# Pin the image by digest before recording qualification evidence.
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm", "--http-port=8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?set a disposable admin user}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?set a disposable admin password}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./realm:/opt/keycloak/data/import:ro

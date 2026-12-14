@@ -64,10 +64,10 @@
 //!
 //! ## Token Format
 //!
-//! QTokens use a fixed binary format:
+//! QTokens use an experimental versioned binary format. This branch rejects legacy v1 tokens; see the production roadmap and envelope migration note.
 //!
 //! ```text
-//! QToken = Header (42 bytes) || EncryptedPayload || Signature (3357 bytes) || ProofBinding (96 bytes)
+//! QToken = Header (42 bytes) || EncryptedLength (2 bytes) || EncryptedPayload || Signature || ProofBinding (96 bytes)
 //! ```
 //!
 //! See the specification documents for complete details.
@@ -75,31 +75,52 @@
 #![warn(missing_docs)]
 #![warn(rustdoc::missing_crate_level_docs)]
 
+#[cfg(feature = "postgres-state")]
+pub mod admin;
+#[cfg(feature = "postgres-state")]
+pub mod authorization;
+pub mod client_identity;
 pub mod crypto;
 pub mod error;
+#[cfg(feature = "http-service")]
+pub mod http_support;
+pub mod keyfile;
+pub mod keystore;
+#[cfg(feature = "oidc-adapter")]
+pub mod oidc;
 pub mod policy;
+pub mod policy_store;
+#[cfg(feature = "postgres-state")]
+pub mod postgres_state;
+/// Legacy v1 request proof (Ed25519 only). Not a v3 authorization path:
+/// use [`request::RequestValidator`] with hybrid proofs.
+#[cfg(feature = "legacy-v1")]
 pub mod proof;
+pub mod request;
+/// Legacy in-memory revocation helpers. Not authoritative state: v3 uses
+/// `postgres_state` (fail-closed, durable).
+#[cfg(feature = "legacy-v1")]
 pub mod revocation;
 pub mod token;
 
 // Re-export commonly used types
-pub use crypto::{
-    DualSignature, EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys,
-};
+pub use crypto::{DualSignature, EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys};
 pub use error::{ErrorCode, QAuthError, Result};
 pub use policy::{Effect, EvaluationContext, EvaluationResult, Policy, PolicyEngine, Rule};
+#[cfg(feature = "legacy-v1")]
 pub use proof::{ProofGenerator, ProofOfPossession, ProofValidator};
+#[cfg(feature = "legacy-v1")]
 pub use revocation::{
-    InMemoryRevocationStore, RevocationCache, RevocationChecker, RevocationEntry,
-    RevocationReason, RevocationStatus, RevocationStore,
+    InMemoryRevocationStore, RevocationCache, RevocationChecker, RevocationEntry, RevocationReason,
+    RevocationStatus, RevocationStore,
 };
 pub use token::{
-    ProofBinding, QToken, QTokenBuilder, QTokenHeader, QTokenPayload, QTokenValidator,
-    TokenType, ValidatedToken,
+    ProofBinding, QToken, QTokenBuilder, QTokenHeader, QTokenPayload, QTokenValidator, TokenType,
+    ValidatedToken,
 };
 
 /// QAuth protocol version
-pub const PROTOCOL_VERSION: &str = "1.0.0";
+pub const PROTOCOL_VERSION: &str = "3.0.0-experimental";
 
 /// Crate version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -115,12 +136,14 @@ pub mod prelude {
     pub use crate::crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys};
     pub use crate::error::{QAuthError, Result};
     pub use crate::policy::{Effect, EvaluationContext, Policy, PolicyEngine};
+    #[cfg(feature = "legacy-v1")]
     pub use crate::proof::{ProofGenerator, ProofOfPossession, ProofValidator};
+    #[cfg(feature = "legacy-v1")]
     pub use crate::revocation::{RevocationChecker, RevocationEntry, RevocationReason};
     pub use crate::token::{QToken, QTokenBuilder, QTokenValidator, TokenType};
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "legacy-v1"))]
 mod integration_tests {
     use super::*;
     use std::sync::Arc;
@@ -286,7 +309,9 @@ mod integration_tests {
             ..Default::default()
         };
 
-        let result = engine.evaluate("urn:qauth:policy:test-api", &read_context).unwrap();
+        let result = engine
+            .evaluate("urn:qauth:policy:test-api", &read_context)
+            .unwrap();
         assert_eq!(result.effect, Effect::Allow);
 
         // Test write access without admin role (should be denied)
@@ -311,7 +336,9 @@ mod integration_tests {
             ..Default::default()
         };
 
-        let result = engine.evaluate("urn:qauth:policy:test-api", &write_context).unwrap();
+        let result = engine
+            .evaluate("urn:qauth:policy:test-api", &write_context)
+            .unwrap();
         assert_eq!(result.effect, Effect::Deny);
 
         // Test write access with admin role (should be allowed)
@@ -336,7 +363,9 @@ mod integration_tests {
             ..Default::default()
         };
 
-        let result = engine.evaluate("urn:qauth:policy:test-api", &admin_context).unwrap();
+        let result = engine
+            .evaluate("urn:qauth:policy:test-api", &admin_context)
+            .unwrap();
         assert_eq!(result.effect, Effect::Allow);
 
         println!("Policy flow test passed!");

@@ -12,8 +12,8 @@ use qauth::{
     crypto::{EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys},
     policy::{Effect, EvaluationContext, PolicyEngine},
     proof::{ProofGenerator, ProofValidator},
-    revocation::{InMemoryRevocationStore, RevocationChecker, RevocationReason},
-    token::{QToken, QTokenBuilder, QTokenValidator},
+    revocation::{InMemoryRevocationStore, RevocationChecker},
+    token::{QToken, QTokenBuilder},
 };
 use std::sync::Arc;
 
@@ -30,7 +30,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("   - Key ID: {}", hex::encode(signing_keys.key_id()));
     println!("   - Ed25519 public key: {} bytes", 32);
-    println!("   - ML-DSA-65 public key: {} bytes", signing_keys.mldsa.public_key_bytes().len());
+    println!(
+        "   - ML-DSA-65 public key: {} bytes",
+        signing_keys.mldsa.public_key_bytes().len()
+    );
     println!();
 
     // =========================================
@@ -39,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("2. Client: Generating ephemeral keypair for proof of possession...");
 
     let (proof_generator, client_public_key) = ProofGenerator::generate();
-    println!("   - Client public key: {}", hex::encode(&client_public_key));
+    println!("   - Client public key: {}", hex::encode(client_public_key));
     println!();
 
     // =========================================
@@ -62,7 +65,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let token_string = token.encode();
     println!("   - Token created successfully");
-    println!("   - Token size: {} bytes ({} chars base64)", token.to_bytes().len(), token_string.len());
+    println!(
+        "   - Token size: {} bytes ({} chars base64)",
+        token.to_bytes().len(),
+        token_string.len()
+    );
     println!();
 
     // =========================================
@@ -151,7 +158,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let revocation_checker = RevocationChecker::new(revocation_store);
 
     let is_revoked = revocation_checker.is_revoked(&payload.rid)?;
-    println!("   - Revocation ID: {}", hex::encode(&payload.rid));
+    println!("   - Revocation ID: {}", hex::encode(payload.rid));
     println!("   - Is revoked: {}", is_revoked);
     println!();
 
@@ -218,7 +225,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let context = EvaluationContext {
         subject: qauth::policy::SubjectContext {
             id: String::from_utf8_lossy(&payload.sub).to_string(),
-            email: payload.cst.get("email").and_then(|v| v.as_str()).map(String::from),
+            email: payload
+                .cst
+                .get("email")
+                .and_then(|v| v.as_str())
+                .map(String::from),
             attributes: subject_attrs,
             ..Default::default()
         },
@@ -245,7 +256,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if result.effect == Effect::Allow {
         println!("=== ACCESS GRANTED ===");
-        println!("User '{}' is authorized to {} on '{}'",
+        println!(
+            "User '{}' is authorized to {} on '{}'",
             String::from_utf8_lossy(&payload.sub),
             context.request.action,
             context.resource.path

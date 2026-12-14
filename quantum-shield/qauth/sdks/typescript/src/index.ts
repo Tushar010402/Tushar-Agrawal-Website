@@ -29,6 +29,17 @@ import * as crypto from 'crypto';
 // Types
 // ============================================
 
+/** Decoded legacy (v1) request proof. Fields are checked before use. */
+interface LegacyProofData {
+  ts: number;
+  method: string;
+  uri: string;
+  body_hash: string;
+  token_hash: string;
+  sig: string;
+  pub: string;
+}
+
 export interface QAuthConfig {
   issuer: string;
   audience: string;
@@ -172,7 +183,9 @@ function base64UrlEncode(data: Uint8Array): string {
 
 function base64UrlDecode(str: string): Uint8Array {
   str = str.replace(/-/g, '+').replace(/_/g, '/');
-  while (str.length % 4) str += '=';
+  while (str.length % 4) {
+    str += '=';
+  }
   return new Uint8Array(Buffer.from(str, 'base64'));
 }
 
@@ -181,8 +194,8 @@ function base64UrlDecode(str: string): Uint8Array {
 // ============================================
 
 export class QAuthServer {
-  private config: QAuthConfig;
-  private keys: IssuerKeys;
+  private readonly config: QAuthConfig;
+  private readonly keys: IssuerKeys;
 
   constructor(config: QAuthConfig) {
     this.config = config;
@@ -217,12 +230,15 @@ export class QAuthServer {
     const validity = options.validitySeconds ?? 3600;
 
     const payload: TokenPayload = {
-      sub: typeof options.subject === 'string'
-        ? options.subject
-        : new TextDecoder().decode(options.subject),
+      sub:
+        typeof options.subject === 'string'
+          ? options.subject
+          : new TextDecoder().decode(options.subject),
       iss: this.config.issuer,
       aud: options.audience
-        ? (Array.isArray(options.audience) ? options.audience : [options.audience])
+        ? Array.isArray(options.audience)
+          ? options.audience
+          : [options.audience]
         : [this.config.audience],
       exp: now + validity,
       iat: now,
@@ -280,9 +296,9 @@ export class QAuthServer {
       throw new Error('Invalid signature');
     }
 
-    const payload: TokenPayload = JSON.parse(
+    const payload = JSON.parse(
       new TextDecoder().decode(base64UrlDecode(payloadB64))
-    );
+    ) as TokenPayload;
 
     // Check expiration
     const now = Math.floor(Date.now() / 1000);
@@ -314,8 +330,8 @@ export class QAuthServer {
 // ============================================
 
 export class QAuthClient {
-  private publicKey: Uint8Array;
-  private privateKey: Uint8Array;
+  private readonly publicKey: Uint8Array;
+  private readonly privateKey: Uint8Array;
 
   constructor() {
     const keypair = crypto.generateKeyPairSync('ed25519');
@@ -330,12 +346,7 @@ export class QAuthClient {
     return this.publicKey;
   }
 
-  createProof(
-    method: string,
-    uri: string,
-    token: string,
-    body?: Uint8Array | string
-  ): string {
+  createProof(method: string, uri: string, token: string, body?: Uint8Array | string): string {
     const timestamp = Math.floor(Date.now() / 1000);
     const nonce = bytesToHex(randomBytes(8));
 
@@ -380,8 +391,8 @@ export class QAuthClient {
 // ============================================
 
 export class QAuthValidator {
-  private keys: IssuerKeys;
-  private config: QAuthConfig;
+  private readonly keys: IssuerKeys;
+  private readonly config: QAuthConfig;
 
   constructor(keys: IssuerKeys, config: QAuthConfig) {
     this.keys = keys;
@@ -413,15 +424,23 @@ export class QAuthValidator {
       throw new Error('Invalid signature');
     }
 
-    const payload: TokenPayload = JSON.parse(
+    const payload = JSON.parse(
       new TextDecoder().decode(base64UrlDecode(payloadB64))
-    );
+    ) as TokenPayload;
 
     const now = Math.floor(Date.now() / 1000);
-    if (payload.exp < now) throw new Error('Token expired');
-    if (payload.nbf > now) throw new Error('Token not yet valid');
-    if (payload.iss !== this.config.issuer) throw new Error('Invalid issuer');
-    if (!payload.aud.includes(this.config.audience)) throw new Error('Invalid audience');
+    if (payload.exp < now) {
+      throw new Error('Token expired');
+    }
+    if (payload.nbf > now) {
+      throw new Error('Token not yet valid');
+    }
+    if (payload.iss !== this.config.issuer) {
+      throw new Error('Invalid issuer');
+    }
+    if (!payload.aud.includes(this.config.audience)) {
+      throw new Error('Invalid audience');
+    }
 
     return payload;
   }
@@ -432,7 +451,7 @@ export class QAuthValidator {
 // ============================================
 
 export class ProofValidator {
-  private clientPublicKey: Uint8Array;
+  private readonly clientPublicKey: Uint8Array;
 
   constructor(clientPublicKey: Uint8Array) {
     this.clientPublicKey = clientPublicKey;
@@ -446,7 +465,12 @@ export class ProofValidator {
     body?: Uint8Array | string
   ): boolean {
     try {
-      const proofData = JSON.parse(new TextDecoder().decode(base64UrlDecode(proof)));
+      const proofData = JSON.parse(
+        new TextDecoder().decode(base64UrlDecode(proof))
+      ) as LegacyProofData;
+      if (typeof proofData.sig !== 'string' || typeof proofData.pub !== 'string') {
+        return false;
+      }
 
       // Check timestamp (within 60 seconds)
       const now = Math.floor(Date.now() / 1000);
@@ -496,7 +520,7 @@ export class ProofValidator {
 // ============================================
 
 export class PolicyEngine {
-  private policies: Map<string, Policy> = new Map();
+  private readonly policies: Map<string, Policy> = new Map();
 
   loadPolicy(policy: Policy): void {
     this.policies.set(policy.id, policy);
@@ -513,9 +537,7 @@ export class PolicyEngine {
     }
 
     // Sort rules by priority (higher first)
-    const sortedRules = [...policy.rules].sort(
-      (a, b) => (b.priority ?? 0) - (a.priority ?? 0)
-    );
+    const sortedRules = [...policy.rules].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
 
     for (const rule of sortedRules) {
       if (this.ruleMatches(rule, context)) {
@@ -537,17 +559,17 @@ export class PolicyEngine {
   private ruleMatches(rule: PolicyRule, context: EvaluationContext): boolean {
     // Check resource match
     const resourcePath = context.resource?.path ?? '';
-    const resourceMatches = rule.resources.some((pattern) =>
-      this.globMatch(pattern, resourcePath)
-    );
-    if (!resourceMatches) return false;
+    const resourceMatches = rule.resources.some((pattern) => this.globMatch(pattern, resourcePath));
+    if (!resourceMatches) {
+      return false;
+    }
 
     // Check action match
     const action = context.request?.action ?? '';
-    const actionMatches = rule.actions.some(
-      (a) => a === '*' || a === action
-    );
-    if (!actionMatches) return false;
+    const actionMatches = rule.actions.some((a) => a === '*' || a === action);
+    if (!actionMatches) {
+      return false;
+    }
 
     // Check conditions (simplified)
     if (rule.conditions?.custom) {
@@ -564,9 +586,7 @@ export class PolicyEngine {
 
   private globMatch(pattern: string, str: string): boolean {
     // Simple glob matching: * matches any segment, ** matches any path
-    const regex = pattern
-      .replace(/\*\*/g, '.*')
-      .replace(/\*/g, '[^/]*');
+    const regex = pattern.replace(/\*\*/g, '.*').replace(/\*/g, '[^/]*');
     return new RegExp(`^${regex}$`).test(str);
   }
 
@@ -607,3 +627,6 @@ export function isInitialized(): boolean {
 
 // Re-export utilities
 export { toBytes, bytesToHex, hexToBytes };
+
+// Experimental v3 native client; legacy APIs above remain incompatible.
+export { NativeClient } from './v3';

@@ -3,7 +3,7 @@
 //! Implements the QAuth Policy Language (QPL) as specified in QAUTH-POLICY.md
 
 use crate::error::{QAuthError, Result};
-use chrono::{DateTime, Datelike, NaiveTime, Timelike, Utc, Weekday};
+use chrono::{DateTime, Datelike, NaiveTime, Utc, Weekday};
 use glob_match::glob_match;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -14,12 +14,15 @@ use std::str::FromStr;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effect {
+    /// Grant access when the rule matches (overridden by any matching deny).
     Allow,
+    /// Refuse access when the rule matches; takes precedence over allow.
     Deny,
 }
 
 /// Policy document
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Policy {
     /// Unique policy identifier (URN)
     pub id: String,
@@ -54,6 +57,7 @@ pub struct Policy {
 
 /// Default policy behavior
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PolicyDefaults {
     /// Default effect when no rules match
     #[serde(default = "default_deny")]
@@ -86,6 +90,7 @@ impl Default for PolicyDefaults {
 
 /// Authorization rule
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Rule {
     /// Rule identifier
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -109,6 +114,7 @@ pub struct Rule {
 
 /// Rule conditions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Conditions {
     /// Time-based conditions
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -132,6 +138,7 @@ pub struct Conditions {
 
 /// Time-based condition
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TimeCondition {
     /// Start time (HH:MM)
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -152,6 +159,7 @@ pub struct TimeCondition {
 
 /// IP-based condition
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct IpCondition {
     /// Allowed IP ranges (CIDR)
     #[serde(default)]
@@ -172,6 +180,7 @@ pub struct IpCondition {
 
 /// Device condition
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DeviceCondition {
     /// Allowed device types
     #[serde(default)]
@@ -192,6 +201,7 @@ pub struct DeviceCondition {
 
 /// MFA condition
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MfaCondition {
     /// Require MFA
     #[serde(default)]
@@ -209,6 +219,7 @@ pub struct MfaCondition {
 
 /// Relationship condition (ReBAC)
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RelationshipCondition {
     /// Subject's relationship to resource
     pub subject_is: String,
@@ -219,32 +230,63 @@ pub struct RelationshipCondition {
 
 /// Custom attribute condition
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub enum CustomCondition {
     /// Equality check
-    Eq { eq: serde_json::Value },
+    Eq {
+        /// Expected value.
+        eq: serde_json::Value,
+    },
     /// Non-equality check
-    Ne { ne: serde_json::Value },
+    Ne {
+        /// Value that must not match.
+        ne: serde_json::Value,
+    },
     /// Greater than
-    Gt { gt: serde_json::Value },
+    Gt {
+        /// Exclusive lower bound.
+        gt: serde_json::Value,
+    },
     /// Greater than or equal
-    Gte { gte: serde_json::Value },
+    Gte {
+        /// Inclusive lower bound.
+        gte: serde_json::Value,
+    },
     /// Less than
-    Lt { lt: serde_json::Value },
+    Lt {
+        /// Exclusive upper bound.
+        lt: serde_json::Value,
+    },
     /// Less than or equal
-    Lte { lte: serde_json::Value },
+    Lte {
+        /// Inclusive upper bound.
+        lte: serde_json::Value,
+    },
     /// In array
-    In { r#in: Vec<serde_json::Value> },
+    In {
+        /// Allowed values.
+        r#in: Vec<serde_json::Value>,
+    },
     /// Not in array
-    NotIn { not_in: Vec<serde_json::Value> },
+    NotIn {
+        /// Forbidden values.
+        not_in: Vec<serde_json::Value>,
+    },
     /// String contains
-    Contains { contains: String },
+    Contains {
+        /// Required substring.
+        contains: String,
+    },
     /// Regex match
-    Matches { matches: String },
+    Matches {
+        /// Regular expression the value must match.
+        matches: String,
+    },
 }
 
 /// Audit configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AuditConfig {
     /// Audit level
     #[serde(default = "default_audit_level")]
@@ -413,6 +455,98 @@ impl EvaluationResult {
     }
 }
 
+/// Largest accepted policy document (bytes of JSON).
+pub const MAX_POLICY_BYTES: usize = 262_144;
+
+impl Policy {
+    /// Parse a policy document and statically refuse every construct the
+    /// engine would reject (or could not honour) at evaluation time, so a
+    /// published policy can never fail open or fail only on live traffic.
+    /// `policy_ref` and `issuer` are the registration the document is
+    /// published under; the document must name exactly those.
+    pub fn parse_validated(json: &str, policy_ref: &str, issuer: &str) -> Result<Self> {
+        let bad = |m: &str| QAuthError::PolicyError(m.to_owned());
+        if json.len() > MAX_POLICY_BYTES {
+            return Err(bad("policy document too large"));
+        }
+        let policy: Policy = serde_json::from_str(json).map_err(|e| bad(&e.to_string()))?;
+        if policy.id != policy_ref || policy.issuer != issuer {
+            return Err(bad("policy id or issuer does not match its registration"));
+        }
+        if policy.version.is_empty() || policy.version.len() > 64 {
+            return Err(bad("policy version label must be 1-64 characters"));
+        }
+        if policy.extends.is_some()
+            || policy.defaults.effect != Effect::Deny
+            || !policy.defaults.require_explicit_allow
+        {
+            return Err(bad("unsupported policy defaults or inheritance"));
+        }
+        if let (Some(from), Some(until)) = (policy.valid_from, policy.valid_until) {
+            if until <= from {
+                return Err(bad("empty validity window"));
+            }
+        }
+        if policy.rules.is_empty() {
+            return Err(bad("policy has no rules"));
+        }
+        let probe: IpAddr = IpAddr::from([127, 0, 0, 1]);
+        for rule in &policy.rules {
+            if rule.resources.is_empty() || rule.actions.is_empty() {
+                return Err(bad("rule without resources or actions"));
+            }
+            let c = &rule.conditions;
+            if let Some(t) = &c.time {
+                if t.not_holidays || t.timezone.as_deref().is_some_and(|tz| tz != "UTC") {
+                    return Err(bad("unsupported holiday or timezone condition"));
+                }
+                for hm in [&t.after, &t.before].into_iter().flatten() {
+                    NaiveTime::parse_from_str(hm, "%H:%M").map_err(|_| bad("invalid time"))?;
+                }
+                const DAYS: [&str; 7] = [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday",
+                ];
+                if let Some(days) = &t.days {
+                    if days.is_empty()
+                        || days
+                            .iter()
+                            .any(|d| !DAYS.contains(&d.to_lowercase().as_str()))
+                    {
+                        return Err(bad("invalid day name"));
+                    }
+                }
+            }
+            if let Some(ip) = &c.ip {
+                for range in ip.allow_ranges.iter().chain(&ip.deny_ranges) {
+                    PolicyEngine::ip_in_range(&probe, range)?;
+                }
+            }
+            if let Some(r) = &c.relationship {
+                if !r.of_resource || r.subject_is != "owner" {
+                    return Err(bad("unsupported relationship"));
+                }
+            }
+            if let Some(m) = &c.mfa {
+                if m.max_age_minutes.is_some_and(|v| v <= 0) {
+                    return Err(bad("invalid MFA age"));
+                }
+            }
+            for cond in c.custom.values() {
+                if let CustomCondition::Matches { matches } = cond {
+                    regex::Regex::new(matches).map_err(|_| bad("invalid regular expression"))?;
+                }
+            }
+        }
+        Ok(policy)
+    }
+}
+
 /// Policy engine
 pub struct PolicyEngine {
     /// Loaded policies
@@ -468,26 +602,40 @@ impl PolicyEngine {
             }
         }
 
+        if policy.extends.is_some()
+            || policy.defaults.effect != Effect::Deny
+            || !policy.defaults.require_explicit_allow
+        {
+            return Err(QAuthError::PolicyError(
+                "Unsupported policy defaults or inheritance".into(),
+            ));
+        }
+
         // Sort rules by priority (descending)
         let mut rules: Vec<&Rule> = policy.rules.iter().collect();
         rules.sort_by(|a, b| b.priority.cmp(&a.priority));
 
-        // Evaluate rules
+        // A matching explicit denial takes precedence over every allow.
+        // Evaluate all applicable rules; missing or unsupported condition evidence fails closed.
+        let mut allowed = None;
         for rule in rules {
             if self.matches_rule(rule, context)? {
                 let mut result = match rule.effect {
                     Effect::Allow => EvaluationResult::allow(rule.id.clone()),
                     Effect::Deny => {
                         EvaluationResult::deny("Denied by policy rule", rule.id.clone())
-                    }
+                    },
                 };
                 result.audit = rule.audit.clone();
-                return Ok(result);
+                if rule.effect == Effect::Deny {
+                    return Ok(result);
+                }
+                if allowed.is_none() {
+                    allowed = Some(result);
+                }
             }
         }
-
-        // No rule matched, apply default
-        Ok(EvaluationResult::default_deny())
+        Ok(allowed.unwrap_or_else(EvaluationResult::default_deny))
     }
 
     /// Check if a rule matches the context
@@ -534,7 +682,11 @@ impl PolicyEngine {
     }
 
     /// Check all conditions
-    fn matches_conditions(&self, conditions: &Conditions, context: &EvaluationContext) -> Result<bool> {
+    fn matches_conditions(
+        &self,
+        conditions: &Conditions,
+        context: &EvaluationContext,
+    ) -> Result<bool> {
         // Time condition
         if let Some(ref time_cond) = conditions.time {
             if !self.matches_time_condition(time_cond, &context.request.timestamp)? {
@@ -563,6 +715,20 @@ impl PolicyEngine {
             }
         }
 
+        // Only explicit owner relationship is implemented; all other relationship
+        // semantics require a trusted relationship provider and are rejected.
+        if let Some(ref relationship) = conditions.relationship {
+            if !relationship.of_resource || relationship.subject_is != "owner" {
+                return Err(QAuthError::PolicyError("Unsupported relationship".into()));
+            }
+            let owner =
+                context.resource.owner.as_ref().ok_or_else(|| {
+                    QAuthError::PolicyError("Missing trusted resource owner".into())
+                })?;
+            if owner != &context.subject.id {
+                return Ok(false);
+            }
+        }
         // Custom conditions
         for (key, cond) in &conditions.custom {
             if !self.matches_custom_condition(key, cond, context)? {
@@ -579,6 +745,11 @@ impl PolicyEngine {
         cond: &TimeCondition,
         timestamp: &DateTime<Utc>,
     ) -> Result<bool> {
+        if cond.not_holidays || cond.timezone.as_deref().is_some_and(|tz| tz != "UTC") {
+            return Err(QAuthError::PolicyError(
+                "Unsupported holiday or timezone condition".into(),
+            ));
+        }
         let time = timestamp.time();
 
         // Check after time
@@ -619,82 +790,90 @@ impl PolicyEngine {
         Ok(true)
     }
 
-    /// Check IP condition
-    fn matches_ip_condition(&self, cond: &IpCondition, context: &EvaluationContext) -> Result<bool> {
-        // Check VPN requirement
+    /// Check IP conditions with exact IPv4/IPv6 prefix matching.
+    fn matches_ip_condition(
+        &self,
+        cond: &IpCondition,
+        context: &EvaluationContext,
+    ) -> Result<bool> {
         if cond.require_vpn && !context.request.is_vpn {
             return Ok(false);
         }
-
-        // Check geo restrictions
-        if !cond.geo_allow.is_empty() {
-            if let Some(ref country) = context.request.geo_country {
-                if !cond.geo_allow.contains(country) {
-                    return Ok(false);
-                }
-            } else {
-                return Ok(false); // No geo info, can't verify
+        if !cond.geo_allow.is_empty() || !cond.geo_deny.is_empty() {
+            let country = context
+                .request
+                .geo_country
+                .as_ref()
+                .ok_or_else(|| QAuthError::PolicyError("Missing trusted geography".into()))?;
+            if cond.geo_deny.contains(country)
+                || (!cond.geo_allow.is_empty() && !cond.geo_allow.contains(country))
+            {
+                return Ok(false);
             }
         }
-
-        if !cond.geo_deny.is_empty() {
-            if let Some(ref country) = context.request.geo_country {
-                if cond.geo_deny.contains(country) {
-                    return Ok(false);
-                }
+        if !cond.allow_ranges.is_empty() || !cond.deny_ranges.is_empty() {
+            let ip = context
+                .request
+                .ip
+                .as_deref()
+                .and_then(|v| IpAddr::from_str(v).ok())
+                .ok_or_else(|| QAuthError::PolicyError("Missing trusted IP".into()))?;
+            let mut denied = false;
+            let mut allowed = cond.allow_ranges.is_empty();
+            for range in &cond.deny_ranges {
+                denied |= Self::ip_in_range(&ip, range)?;
+            }
+            for range in &cond.allow_ranges {
+                allowed |= Self::ip_in_range(&ip, range)?;
+            }
+            if denied || !allowed {
+                return Ok(false);
             }
         }
-
-        // Check IP ranges (simplified - full CIDR matching would need ip_network crate)
-        if let Some(ref ip_str) = context.request.ip {
-            if let Ok(ip) = IpAddr::from_str(ip_str) {
-                // Check deny ranges first
-                for range in &cond.deny_ranges {
-                    if self.ip_in_range(&ip, range) {
-                        return Ok(false);
-                    }
-                }
-
-                // Check allow ranges if specified
-                if !cond.allow_ranges.is_empty() {
-                    let allowed = cond.allow_ranges.iter().any(|r| self.ip_in_range(&ip, r));
-                    if !allowed {
-                        return Ok(false);
-                    }
-                }
-            }
-        }
-
         Ok(true)
     }
 
-    /// Simple IP range check (simplified version)
-    fn ip_in_range(&self, ip: &IpAddr, range: &str) -> bool {
-        // This is a simplified check - full CIDR matching would need a proper library
-        if let Some((network, _prefix)) = range.split_once('/') {
-            if let Ok(network_ip) = IpAddr::from_str(network) {
-                // For simplicity, just check if the first octet matches for /8
-                match (ip, network_ip) {
-                    (IpAddr::V4(ip), IpAddr::V4(net)) => {
-                        ip.octets()[0] == net.octets()[0]
-                    }
-                    _ => false,
-                }
-            } else {
-                false
-            }
-        } else {
-            // Exact match
-            if let Ok(range_ip) = IpAddr::from_str(range) {
-                ip == &range_ip
-            } else {
-                false
-            }
+    fn ip_in_range(ip: &IpAddr, range: &str) -> Result<bool> {
+        let bad = || QAuthError::PolicyError("Invalid CIDR condition".into());
+        let (network, prefix) = match range.split_once('/') {
+            Some((network, prefix)) => (
+                IpAddr::from_str(network).map_err(|_| bad())?,
+                Some(prefix.parse::<u32>().map_err(|_| bad())?),
+            ),
+            None => (IpAddr::from_str(range).map_err(|_| bad())?, None),
+        };
+        let width = if network.is_ipv4() { 32 } else { 128 };
+        let prefix = prefix.unwrap_or(width);
+        if prefix > width {
+            return Err(bad());
+        }
+        match (ip, network) {
+            (IpAddr::V4(address), IpAddr::V4(network)) => {
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    u32::MAX << (32 - prefix)
+                };
+                Ok((u32::from(*address) & mask) == (u32::from(network) & mask))
+            },
+            (IpAddr::V6(address), IpAddr::V6(network)) => {
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    u128::MAX << (128 - prefix)
+                };
+                Ok((u128::from(*address) & mask) == (u128::from(network) & mask))
+            },
+            _ => Ok(false),
         }
     }
 
     /// Check device condition
-    fn matches_device_condition(&self, cond: &DeviceCondition, context: &EvaluationContext) -> bool {
+    fn matches_device_condition(
+        &self,
+        cond: &DeviceCondition,
+        context: &EvaluationContext,
+    ) -> bool {
         // Check device type
         if !cond.types.is_empty() {
             if let Some(ref dt) = context.request.device_type {
@@ -749,7 +928,10 @@ impl PolicyEngine {
         }
 
         // Check MFA method
-        if !cond.methods.is_empty() && context.request.mfa_verified {
+        if !cond.methods.is_empty() {
+            if !context.request.mfa_verified {
+                return false;
+            }
             if let Some(ref method) = context.request.mfa_method {
                 if !cond.methods.iter().any(|m| m.eq_ignore_ascii_case(method)) {
                     return false;
@@ -761,13 +943,14 @@ impl PolicyEngine {
 
         // Check MFA age
         if let Some(max_age) = cond.max_age_minutes {
-            if let Some(mfa_time) = context.request.mfa_time {
-                let age_minutes = (context.request.timestamp - mfa_time).num_minutes();
-                if age_minutes > max_age as i64 {
-                    return false;
-                }
-            } else if context.request.mfa_verified {
-                // MFA verified but no timestamp, can't verify age
+            if !context.request.mfa_verified || max_age < 0 {
+                return false;
+            }
+            let Some(mfa_time) = context.request.mfa_time else {
+                return false;
+            };
+            let age = (context.request.timestamp - mfa_time).num_seconds();
+            if age < 0 || age > i64::from(max_age) * 60 {
                 return false;
             }
         }
@@ -793,23 +976,29 @@ impl PolicyEngine {
             .attributes
             .get(key)
             .cloned()
-            .unwrap_or(serde_json::Value::Null);
+            .ok_or_else(|| {
+                QAuthError::PolicyError("Missing authenticated policy attribute".into())
+            })?;
 
         match cond {
             CustomCondition::Eq { eq } => Ok(&value == eq),
             CustomCondition::Ne { ne } => Ok(&value != ne),
-            CustomCondition::Gt { gt } => {
-                Ok(self.compare_values(&value, gt).map(|o| o > 0).unwrap_or(false))
-            }
-            CustomCondition::Gte { gte } => {
-                Ok(self.compare_values(&value, gte).map(|o| o >= 0).unwrap_or(false))
-            }
-            CustomCondition::Lt { lt } => {
-                Ok(self.compare_values(&value, lt).map(|o| o < 0).unwrap_or(false))
-            }
-            CustomCondition::Lte { lte } => {
-                Ok(self.compare_values(&value, lte).map(|o| o <= 0).unwrap_or(false))
-            }
+            CustomCondition::Gt { gt } => Ok(self
+                .compare_values(&value, gt)
+                .map(|o| o > 0)
+                .unwrap_or(false)),
+            CustomCondition::Gte { gte } => Ok(self
+                .compare_values(&value, gte)
+                .map(|o| o >= 0)
+                .unwrap_or(false)),
+            CustomCondition::Lt { lt } => Ok(self
+                .compare_values(&value, lt)
+                .map(|o| o < 0)
+                .unwrap_or(false)),
+            CustomCondition::Lte { lte } => Ok(self
+                .compare_values(&value, lte)
+                .map(|o| o <= 0)
+                .unwrap_or(false)),
             CustomCondition::In { r#in } => Ok(r#in.contains(&value)),
             CustomCondition::NotIn { not_in } => Ok(!not_in.contains(&value)),
             CustomCondition::Contains { contains } => {
@@ -818,7 +1007,7 @@ impl PolicyEngine {
                 } else {
                     Ok(false)
                 }
-            }
+            },
             CustomCondition::Matches { matches } => {
                 if let serde_json::Value::String(s) = &value {
                     let re = regex::Regex::new(matches)
@@ -827,7 +1016,7 @@ impl PolicyEngine {
                 } else {
                     Ok(false)
                 }
-            }
+            },
         }
     }
 
@@ -837,8 +1026,14 @@ impl PolicyEngine {
             (serde_json::Value::Number(a), serde_json::Value::Number(b)) => {
                 let a = a.as_f64()?;
                 let b = b.as_f64()?;
-                Some(if a < b { -1 } else if a > b { 1 } else { 0 })
-            }
+                Some(if a < b {
+                    -1
+                } else if a > b {
+                    1
+                } else {
+                    0
+                })
+            },
             (serde_json::Value::String(a), serde_json::Value::String(b)) => Some(a.cmp(b) as i32),
             _ => None,
         }
@@ -854,6 +1049,116 @@ impl Default for PolicyEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const REF: &str = "urn:qauth:t:read";
+    const ISS: &str = "https://qauth.example.test/";
+
+    fn doc(rule_extra: &str, top_extra: &str) -> String {
+        format!(
+            r#"{{"id":"{REF}","version":"v1","issuer":"{ISS}"{top_extra},
+               "rules":[{{"effect":"allow","resources":["demo/*"],"actions":["read"]{rule_extra}}}]}}"#
+        )
+    }
+
+    #[test]
+    fn publication_validator_accepts_supported_policies() {
+        assert!(Policy::parse_validated(&doc("", ""), REF, ISS).is_ok());
+        let fixture = include_str!("../../deploy/fixture-policy.json");
+        assert!(Policy::parse_validated(
+            fixture,
+            "urn:qauth:mac-fixture:resource",
+            "https://qauth.example.test/"
+        )
+        .is_ok());
+        let rich = doc(
+            r#","conditions":{"time":{"after":"08:00","before":"18:00","days":["Monday"],"timezone":"UTC"},
+               "ip":{"allow_ranges":["10.0.0.0/8","2001:db8::/32"]},
+               "relationship":{"subject_is":"owner","of_resource":true},
+               "custom":{"dept":{"matches":"^eng-[a-z]+$"}}}"#,
+            "",
+        );
+        assert!(Policy::parse_validated(&rich, REF, ISS).is_ok());
+    }
+
+    #[test]
+    fn publication_validator_refuses_unsupported_or_ambiguous_policies() {
+        let refuse = |json: String, why: &str| {
+            assert!(Policy::parse_validated(&json, REF, ISS).is_err(), "{why}");
+        };
+        refuse(doc("", r#","extends":"urn:other""#), "inheritance");
+        refuse(
+            doc("", r#","defaults":{"effect":"allow"}"#),
+            "default allow",
+        );
+        refuse(
+            doc("", r#","defaults":{"require_explicit_allow":false}"#),
+            "implicit allow",
+        );
+        refuse(doc("", r#","unknown":1"#), "unknown field");
+        refuse(
+            doc(r#","conditions":{"time":{"timezone":"Asia/Kolkata"}}"#, ""),
+            "timezone",
+        );
+        refuse(
+            doc(r#","conditions":{"time":{"not_holidays":true}}"#, ""),
+            "holidays",
+        );
+        refuse(
+            doc(r#","conditions":{"time":{"after":"25:00"}}"#, ""),
+            "bad time",
+        );
+        refuse(
+            doc(r#","conditions":{"time":{"days":["funday"]}}"#, ""),
+            "bad day",
+        );
+        refuse(
+            doc(
+                r#","conditions":{"ip":{"allow_ranges":["10.0.0.0/33"]}}"#,
+                "",
+            ),
+            "bad CIDR",
+        );
+        refuse(
+            doc(
+                r#","conditions":{"relationship":{"subject_is":"manager","of_resource":true}}"#,
+                "",
+            ),
+            "relationship",
+        );
+        refuse(
+            doc(r#","conditions":{"custom":{"x":{"matches":"("}}}"#, ""),
+            "bad regex",
+        );
+        refuse(
+            doc(r#","conditions":{"mfa":{"max_age_minutes":0}}"#, ""),
+            "mfa age",
+        );
+        refuse(
+            doc(
+                "",
+                r#","valid_from":"2026-01-02T00:00:00Z","valid_until":"2026-01-01T00:00:00Z""#,
+            ),
+            "window",
+        );
+        refuse(doc("", "").replace(REF, "urn:qauth:t:other"), "id mismatch");
+        refuse(
+            doc("", "").replace(ISS, "https://evil.example/"),
+            "issuer mismatch",
+        );
+        refuse(
+            doc("", "").replace(r#""resources":["demo/*"]"#, r#""resources":[]"#),
+            "no resources",
+        );
+        refuse(
+            format!(r#"{{"id":"{REF}","version":"v1","issuer":"{ISS}","rules":[]}}"#),
+            "no rules",
+        );
+        refuse(
+            doc("", "").replace(r#""version":"v1""#, r#""version":"""#),
+            "empty version",
+        );
+        refuse(" ".repeat(MAX_POLICY_BYTES + 1), "too large");
+    }
 
     fn create_test_policy() -> Policy {
         serde_json::from_str(
@@ -1069,7 +1374,9 @@ mod tests {
             ..Default::default()
         };
 
-        let result = engine.evaluate("urn:qauth:policy:mfa-test", &context_no_mfa).unwrap();
+        let result = engine
+            .evaluate("urn:qauth:policy:mfa-test", &context_no_mfa)
+            .unwrap();
         assert_eq!(result.effect, Effect::Deny);
 
         // With MFA
@@ -1088,7 +1395,9 @@ mod tests {
             ..Default::default()
         };
 
-        let result = engine.evaluate("urn:qauth:policy:mfa-test", &context_with_mfa).unwrap();
+        let result = engine
+            .evaluate("urn:qauth:policy:mfa-test", &context_with_mfa)
+            .unwrap();
         assert_eq!(result.effect, Effect::Allow);
     }
 
@@ -1143,7 +1452,35 @@ mod tests {
             ..Default::default()
         };
 
-        let result = engine.evaluate("urn:qauth:policy:custom-test", &context).unwrap();
+        let result = engine
+            .evaluate("urn:qauth:policy:custom-test", &context)
+            .unwrap();
         assert_eq!(result.effect, Effect::Allow);
+    }
+}
+
+#[cfg(test)]
+mod hardened_policy_tests {
+    use super::*;
+    #[test]
+    fn exact_prefixes_and_invalid_prefixes() {
+        let ip: IpAddr = "192.168.4.17".parse().unwrap();
+        assert!(PolicyEngine::ip_in_range(&ip, "192.168.4.0/24").unwrap());
+        assert!(!PolicyEngine::ip_in_range(&ip, "192.168.5.0/24").unwrap());
+        assert!(PolicyEngine::ip_in_range(&ip, "0.0.0.0/0").unwrap());
+        assert!(PolicyEngine::ip_in_range(&ip, "192.168.4.0/33").is_err());
+        let ip: IpAddr = "2001:db8::1".parse().unwrap();
+        assert!(PolicyEngine::ip_in_range(&ip, "2001:db8::/32").unwrap());
+        assert!(!PolicyEngine::ip_in_range(&ip, "2001:db9::/32").unwrap());
+    }
+    #[test]
+    fn explicit_denial_overrides_priority() {
+        let mut e = PolicyEngine::new();
+        e.load_policy_json(r#"{"id":"p","version":"v1","issuer":"i","rules":[{"effect":"allow","resources":["*"],"actions":["*"],"priority":99},{"effect":"deny","resources":["*"],"actions":["*"],"priority":0}]}"#).unwrap();
+        let mut c = EvaluationContext::default();
+        c.resource.path = "resource".into();
+        c.request.action = "read".into();
+        assert_eq!(e.evaluate("p", &c).unwrap().effect, Effect::Deny);
+        assert!(e.load_policy_json(r#"{"id":"p","version":"v1","issuer":"i","rules":[{"effect":"allow","resources":["*"],"actions":["*"],"conditions":{"misspelled_constraint":true}}]}"#).is_err());
     }
 }

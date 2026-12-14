@@ -2,7 +2,7 @@
 name = "quantum-qauth"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.70"
+rust-version = "1.85"
 authors = ["Tushar Agrawal <tusharagrawal0104@gmail.com>"]
 description = "Post-quantum authentication protocol replacing OAuth 2.0 and JWT with ML-DSA signatures"
 license = "MIT"
@@ -21,7 +21,19 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = ["std"]
 std = []
-wasm = ["wasm-bindgen", "js-sys", "console_error_panic_hook"]
+postgres-state = ["dep:postgres", "dep:url"]
+# Authenticated-TLS connections to the authoritative writer (shared by binaries).
+postgres-tls = ["postgres-state", "dep:native-tls", "dep:postgres-native-tls"]
+http-service = ["postgres-tls", "dep:axum", "dep:tokio"]
+# Provider-independent OIDC identity adapter (raises the MSRV of this feature to 1.88).
+oidc-adapter = ["http-service", "dep:openidconnect", "dep:hmac"]
+# Client wrapping key in the OS credential store (macOS Keychain, Windows
+# Credential Manager). Other platforms: explicit error, use a KEK file.
+os-keychain = ["dep:keyring"]
+# Legacy v1 APIs (Ed25519-only request proof, in-memory revocation, WASM
+# bindings, demo CLI). NOT v3 authorization paths; off by default.
+legacy-v1 = []
+wasm = ["legacy-v1", "wasm-bindgen", "js-sys", "console_error_panic_hook"]
 
 [dependencies]
 # QuantumShield crypto primitives
@@ -30,8 +42,8 @@ quantum-shield = { version = "0.1", path = "../../rust" }
 # Ed25519 for classical signatures
 ed25519-dalek = { version = "2.1", features = ["rand_core", "zeroize"] }
 
-# Post-quantum signatures (ML-DSA-65 / Dilithium3)
-pqcrypto-dilithium = "0.5"
+# Post-quantum signatures (ML-DSA-65; provider conformance pending)
+pqcrypto-mldsa = "=0.1.2"
 pqcrypto-traits = "0.3"
 
 # Symmetric encryption (XChaCha20-Poly1305)
@@ -85,11 +97,26 @@ wasm-bindgen = { version = "0.2", optional = true }
 js-sys = { version = "0.3", optional = true }
 console_error_panic_hook = { version = "0.1", optional = true }
 
+# Native authoritative security state adapter (caller supplies TLS-authenticated connection).
+postgres = { version = "=0.19.14", optional = true }
+url = { version = "2.5", optional = true }
+
 # Async runtime for revocation checks (optional)
-tokio = { version = "1.35", features = ["rt", "time"], optional = true }
+tokio = { version = "1.35", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"], optional = true }
+axum = { version = "0.8", optional = true }
+native-tls = { version = "0.2", optional = true }
+postgres-native-tls = { version = "0.5", optional = true }
+# Maintained OIDC client: discovery, JWKS, PKCE, ID-token verification.
+openidconnect = { version = "4.1", default-features = false, features = ["reqwest", "native-tls", "timing-resistant-secret-traits"], optional = true }
+hmac = { version = "0.12", optional = true }
+keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"], optional = true }
 
 [dev-dependencies]
 hex = "0.4"
+# Research comparison profiles only (ES256 baselines); already in the lockfile.
+p256 = { version = "=0.14.0", features = ["ecdsa"] }
+# Thread CPU clock for the interleaved research measurement.
+libc = "0.2"
 criterion = "0.5"
 proptest = "1.4"
 tokio = { version = "1.35", features = ["rt-multi-thread", "macros"] }
@@ -97,10 +124,71 @@ tokio = { version = "1.35", features = ["rt-multi-thread", "macros"] }
 [[example]]
 name = "complete_flow"
 path = "examples/complete_flow.rs"
+required-features = ["legacy-v1"]
 
 [[bench]]
 name = "qauth_benchmarks"
 harness = false
+required-features = ["legacy-v1"]
+
+[[bin]]
+name = "qauth"
+path = "src/bin/qauth.rs"
+required-features = ["legacy-v1"]
+
+[[bench]]
+name = "v3_benchmarks"
+harness = false
+required-features = ["postgres-state"]
+
+# Research comparison harness (benchmark-only reference profiles).
+[[bench]]
+name = "research_profiles"
+harness = false
+required-features = ["postgres-state"]
+
+[[example]]
+name = "research_sizes"
+required-features = ["postgres-state"]
+
+[[example]]
+name = "research_interleaved"
+required-features = ["postgres-state"]
+
+[[bin]]
+name = "qauth-http"
+path = "src/bin/qauth-http.rs"
+required-features = ["http-service"]
+
+[[bin]]
+name = "qauth-client-v3"
+path = "src/bin/qauth-client-v3.rs"
+required-features = ["postgres-state"]
+
+[[bin]]
+name = "qauth-oidc-adapter"
+path = "src/bin/qauth-oidc-adapter.rs"
+required-features = ["oidc-adapter"]
+
+[[bin]]
+name = "qauth-keys"
+path = "src/bin/qauth-keys.rs"
+required-features = ["postgres-tls"]
+
+[[bin]]
+name = "qauth-admin"
+path = "src/bin/qauth-admin.rs"
+required-features = ["postgres-tls"]
+
+[[bin]]
+name = "qauth-retention"
+path = "src/bin/qauth-retention.rs"
+required-features = ["postgres-tls"]
+
+[[bin]]
+name = "qauth-dev-tools"
+path = "src/bin/qauth-dev-tools.rs"
+required-features = ["postgres-state"]
 
 [profile.release]
 opt-level = 3

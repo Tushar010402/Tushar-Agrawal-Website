@@ -6,13 +6,18 @@ use crate::crypto::{sha256, sha256_multi, Ed25519KeyPair};
 use crate::error::{QAuthError, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::Utc;
-use ed25519_dalek::{Signature, Signer, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 /// Maximum age of a proof in seconds
 pub const PROOF_MAX_AGE_SECONDS: i64 = 60;
+
+// Local cache only: fail closed at capacity. Distributed replay protection
+// remains a mandatory production gate.
+const MAX_LOCAL_NONCES: usize = 10_000;
+const MAX_CONFIGURED_SKEW_SECONDS: i64 = 300;
 
 /// Size of the nonce in bytes
 pub const NONCE_SIZE: usize = 16;
@@ -56,7 +61,9 @@ mod hex_serde {
     {
         let s = String::deserialize(deserializer)?;
         let bytes = hex::decode(s).map_err(serde::de::Error::custom)?;
-        bytes.try_into().map_err(|_| serde::de::Error::custom("Invalid length"))
+        bytes
+            .try_into()
+            .map_err(|_| serde::de::Error::custom("Invalid length"))
     }
 }
 
@@ -75,14 +82,8 @@ impl ProofOfPossession {
         let token_hash = sha256(token_bytes);
 
         // Create message to sign
-        let message = Self::create_signing_message(
-            timestamp,
-            &nonce,
-            method,
-            uri,
-            &body_hash,
-            &token_hash,
-        );
+        let message =
+            Self::create_signing_message(timestamp, &nonce, method, uri, &body_hash, &token_hash);
 
         // Sign the message
         let signature = signing_key.sign(&message);
@@ -154,34 +155,29 @@ pub struct ProofValidator {
     used_nonces: Mutex<NonceCache>,
 }
 
-/// Simple time-windowed nonce cache
+/// Process-local nonce cache. Each entry survives until the associated proof
+/// can no longer be accepted, including the inclusive skew boundary.
 struct NonceCache {
-    nonces: HashSet<[u8; NONCE_SIZE]>,
-    window_start: i64,
-    window_size_seconds: i64,
+    nonces: HashMap<[u8; NONCE_SIZE], u64>,
 }
 
 impl NonceCache {
-    fn new(window_size_seconds: i64) -> Self {
+    fn new() -> Self {
         Self {
-            nonces: HashSet::new(),
-            window_start: Utc::now().timestamp(),
-            window_size_seconds,
+            nonces: HashMap::new(),
         }
     }
 
-    /// Check if nonce was already used, and mark it as used
-    fn check_and_mark(&mut self, nonce: &[u8; NONCE_SIZE]) -> bool {
-        let now = Utc::now().timestamp();
-
-        // Rotate window if needed
-        if now - self.window_start > self.window_size_seconds {
-            self.nonces.clear();
-            self.window_start = now;
+    fn check_and_mark(&mut self, nonce: &[u8; NONCE_SIZE], now_ms: u64, expires_ms: u64) -> bool {
+        self.nonces.retain(|_, expiry| *expiry >= now_ms);
+        if expires_ms < now_ms
+            || self.nonces.contains_key(nonce)
+            || self.nonces.len() >= MAX_LOCAL_NONCES
+        {
+            return false;
         }
-
-        // Check and insert
-        self.nonces.insert(*nonce)
+        self.nonces.insert(*nonce, expires_ms);
+        true
     }
 }
 
@@ -194,7 +190,7 @@ impl ProofValidator {
         Ok(Self {
             client_public_key,
             max_clock_skew_seconds: PROOF_MAX_AGE_SECONDS,
-            used_nonces: Mutex::new(NonceCache::new(PROOF_MAX_AGE_SECONDS * 2)),
+            used_nonces: Mutex::new(NonceCache::new()),
         })
     }
 
@@ -213,27 +209,23 @@ impl ProofValidator {
         body: Option<&[u8]>,
         token_bytes: &[u8],
     ) -> Result<()> {
-        // 1. Check timestamp (within allowed window)
-        let now_ms = Utc::now().timestamp_millis() as u64;
-        let proof_age_ms = now_ms.saturating_sub(proof.timestamp);
-        let max_age_ms = (self.max_clock_skew_seconds * 1000) as u64;
-
-        if proof_age_ms > max_age_ms {
+        // Reject invalid configuration rather than overflowing or accepting
+        // effectively unbounded proof lifetimes.
+        if !(0..=MAX_CONFIGURED_SKEW_SECONDS).contains(&self.max_clock_skew_seconds) {
+            return Err(QAuthError::InvalidProof);
+        }
+        let max_age_ms = (self.max_clock_skew_seconds as u64) * 1000;
+        let now_ms =
+            u64::try_from(Utc::now().timestamp_millis()).map_err(|_| QAuthError::InvalidProof)?;
+        let expires_ms = proof
+            .timestamp
+            .checked_add(max_age_ms)
+            .ok_or(QAuthError::InvalidProof)?;
+        if now_ms.abs_diff(proof.timestamp) > max_age_ms {
             return Err(QAuthError::InvalidProof);
         }
 
-        // Also check for future timestamps (clock skew)
-        if proof.timestamp > now_ms + max_age_ms {
-            return Err(QAuthError::InvalidProof);
-        }
-
-        // 2. Check nonce for replay protection
-        {
-            let mut cache = self.used_nonces.lock().unwrap();
-            if !cache.check_and_mark(&proof.nonce) {
-                return Err(QAuthError::InvalidProof); // Nonce reuse
-            }
-        }
+        // Do not consume a nonce until the request and signature are verified.
 
         // 3. Verify method matches
         if proof.method != expected_method {
@@ -271,6 +263,20 @@ impl ProofValidator {
         self.client_public_key
             .verify(&message, &signature)
             .map_err(|_| QAuthError::InvalidProof)?;
+
+        // Atomically consume the verified nonce. Recheck freshness inside the
+        // lock so a delayed verification cannot extend the acceptance window.
+        let mut cache = self
+            .used_nonces
+            .lock()
+            .map_err(|_| QAuthError::InvalidProof)?;
+        let now_ms =
+            u64::try_from(Utc::now().timestamp_millis()).map_err(|_| QAuthError::InvalidProof)?;
+        if now_ms.abs_diff(proof.timestamp) > max_age_ms
+            || !cache.check_and_mark(&proof.nonce, now_ms, expires_ms)
+        {
+            return Err(QAuthError::InvalidProof);
+        }
 
         Ok(())
     }
@@ -338,8 +344,12 @@ mod base64_serde {
         D: Deserializer<'de>,
     {
         let s = String::deserialize(deserializer)?;
-        let bytes = URL_SAFE_NO_PAD.decode(s).map_err(serde::de::Error::custom)?;
-        bytes.try_into().map_err(|_| serde::de::Error::custom("Invalid length"))
+        let bytes = URL_SAFE_NO_PAD
+            .decode(s)
+            .map_err(serde::de::Error::custom)?;
+        bytes
+            .try_into()
+            .map_err(|_| serde::de::Error::custom("Invalid length"))
     }
 }
 
@@ -477,10 +487,58 @@ mod tests {
         let validator = ProofValidator::new(&public_key).unwrap();
 
         // First use should succeed
-        assert!(validator.validate(&proof, "GET", "/api/resource", None, token).is_ok());
+        assert!(validator
+            .validate(&proof, "GET", "/api/resource", None, token)
+            .is_ok());
 
         // Second use (replay) should fail
-        assert!(validator.validate(&proof, "GET", "/api/resource", None, token).is_err());
+        assert!(validator
+            .validate(&proof, "GET", "/api/resource", None, token)
+            .is_err());
+    }
+
+    #[test]
+    fn test_invalid_request_does_not_consume_valid_proof() {
+        let (generator, public_key) = ProofGenerator::generate();
+        let token = b"sample-qtoken-bytes";
+        let proof = generator.create_proof("POST", "/api/resource", Some(b"body"), token);
+        let validator = ProofValidator::new(&public_key).unwrap();
+
+        assert!(validator
+            .validate(&proof, "POST", "/api/resource", Some(b"wrong"), token)
+            .is_err());
+        assert!(validator
+            .validate(&proof, "POST", "/api/resource", Some(b"body"), token)
+            .is_ok());
+        assert!(validator
+            .validate(&proof, "POST", "/api/resource", Some(b"body"), token)
+            .is_err());
+    }
+
+    #[test]
+    fn test_nonce_retained_through_inclusive_expiry() {
+        let mut cache = NonceCache::new();
+        let nonce = [1u8; NONCE_SIZE];
+        assert!(cache.check_and_mark(&nonce, 100, 200));
+        assert!(!cache.check_and_mark(&nonce, 199, 200));
+        assert!(!cache.check_and_mark(&nonce, 200, 200));
+        assert!(!cache.check_and_mark(&nonce, 201, 200));
+        assert!(cache.check_and_mark(&nonce, 201, 300));
+    }
+
+    #[test]
+    fn test_invalid_skew_fails_closed() {
+        let (generator, public_key) = ProofGenerator::generate();
+        let token = b"sample-qtoken-bytes";
+        let proof = generator.create_proof("GET", "/api/resource", None, token);
+        for skew in [-1, i64::MAX] {
+            let validator = ProofValidator::new(&public_key)
+                .unwrap()
+                .with_max_clock_skew(skew);
+            assert!(validator
+                .validate(&proof, "GET", "/api/resource", None, token)
+                .is_err());
+        }
     }
 
     #[test]

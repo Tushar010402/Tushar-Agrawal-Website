@@ -1,0 +1,233 @@
+{
+  "batch": 16,
+  "method": "interleaved random order per round; per-request mean of a batch; thread CPU time and wall time",
+  "paired_cpu_ratios": [
+    {
+      "a": "qauth-v3-compact",
+      "b": "qauth-v3-full",
+      "cpu_ratio_p25": 0.46417811817248633,
+      "cpu_ratio_p50": 0.4651750173621897,
+      "cpu_ratio_p75": 0.4664301916286546
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "hybrid-httpsig-digest-reference",
+      "cpu_ratio_p25": 0.4619001072328537,
+      "cpu_ratio_p50": 0.4630718492213323,
+      "cpu_ratio_p75": 0.46430545874095613
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "hybrid-httpsig-digest-reference-cached",
+      "cpu_ratio_p25": 0.7971140775853055,
+      "cpu_ratio_p50": 0.7997730286342296,
+      "cpu_ratio_p75": 0.8027865399796099
+    },
+    {
+      "a": "qauth-v3-full",
+      "b": "hybrid-httpsig-digest-reference",
+      "cpu_ratio_p25": 0.9936349958431124,
+      "cpu_ratio_p50": 0.995575959288281,
+      "cpu_ratio_p75": 0.9980776047396986
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "hybrid-dpop-reference",
+      "cpu_ratio_p25": 0.4551729658361718,
+      "cpu_ratio_p50": 0.45682065923841403,
+      "cpu_ratio_p75": 0.4583659507419959
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "pq-dpop-mldsa65",
+      "cpu_ratio_p25": 0.7774644691724275,
+      "cpu_ratio_p50": 0.7809608233494021,
+      "cpu_ratio_p75": 0.7837117711480451
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "pq-httpsig-digest-mldsa65",
+      "cpu_ratio_p25": 0.7839706206803746,
+      "cpu_ratio_p50": 0.7863444626480613,
+      "cpu_ratio_p75": 0.7896215946421481
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "dpop-eddsa",
+      "cpu_ratio_p25": 1.114406427713145,
+      "cpu_ratio_p50": 1.1176657074303182,
+      "cpu_ratio_p75": 1.1218061578707386
+    }
+  ],
+  "profiles": [
+    {
+      "cpu_us": {
+        "p50": 25.5201875,
+        "p95": 26.6325
+      },
+      "profile": "bearer-jwt-eddsa",
+      "wall_us": {
+        "p50": 25.499375,
+        "p95": 26.6210625,
+        "p99": 27.76025
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 130.891375,
+        "p95": 138.0265
+      },
+      "profile": "bearer-jwt-es256",
+      "wall_us": {
+        "p50": 130.8933125,
+        "p95": 138.015875,
+        "p99": 160.092
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 56.19625,
+        "p95": 59.0980625
+      },
+      "profile": "dpop-eddsa",
+      "wall_us": {
+        "p50": 56.184,
+        "p95": 59.078375,
+        "p99": 61.3861875
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 264.1908125,
+        "p95": 287.4194375
+      },
+      "profile": "dpop-es256",
+      "wall_us": {
+        "p50": 264.178875,
+        "p95": 287.3904375,
+        "p99": 297.61575
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 26.3181875,
+        "p95": 28.2711875
+      },
+      "profile": "mtls-bound-jwt-eddsa",
+      "wall_us": {
+        "p50": 26.3080625,
+        "p95": 28.256625,
+        "p99": 29.427125
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 52.890625,
+        "p95": 55.8613125
+      },
+      "profile": "httpsig-digest-eddsa",
+      "wall_us": {
+        "p50": 52.8803125,
+        "p95": 55.837875,
+        "p99": 57.59175
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 32.485,
+        "p95": 33.3731875
+      },
+      "profile": "bearer-jwt-mldsa65",
+      "wall_us": {
+        "p50": 32.4748125,
+        "p95": 33.3630625,
+        "p99": 38.1558125
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 80.4595,
+        "p95": 93.3525625
+      },
+      "profile": "pq-dpop-mldsa65",
+      "wall_us": {
+        "p50": 80.4321875,
+        "p95": 93.3133125,
+        "p99": 98.62
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 137.5031875,
+        "p95": 148.95975
+      },
+      "profile": "hybrid-dpop-reference",
+      "wall_us": {
+        "p50": 137.47375,
+        "p95": 148.9239375,
+        "p99": 159.183125
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 79.886125,
+        "p95": 82.311
+      },
+      "profile": "pq-httpsig-digest-mldsa65",
+      "wall_us": {
+        "p50": 79.8544375,
+        "p95": 82.29625,
+        "p99": 101.622
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 135.6235,
+        "p95": 142.9933125
+      },
+      "profile": "hybrid-httpsig-digest-reference",
+      "wall_us": {
+        "p50": 135.60975,
+        "p95": 142.9494375,
+        "p99": 151.3770625
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 78.5190625,
+        "p95": 91.5160625
+      },
+      "profile": "hybrid-httpsig-digest-reference-cached",
+      "wall_us": {
+        "p50": 78.493,
+        "p95": 91.4899375,
+        "p99": 96.754125
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 135.0476875,
+        "p95": 141.951125
+      },
+      "profile": "qauth-v3-full",
+      "wall_us": {
+        "p50": 135.0219375,
+        "p95": 141.90975,
+        "p99": 150.864375
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 62.8286875,
+        "p95": 68.15475
+      },
+      "profile": "qauth-v3-compact",
+      "wall_us": {
+        "p50": 62.8033125,
+        "p95": 68.11125,
+        "p99": 73.327125
+      }
+    }
+  ],
+  "rounds": 150
+}

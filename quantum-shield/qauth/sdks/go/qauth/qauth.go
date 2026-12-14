@@ -1,5 +1,9 @@
 // Package qauth provides the QuantumAuth SDK for Go.
 //
+// Deprecated: this is the legacy v1 SDK. It does not implement the v3
+// hybrid request, session or token profile and must not be used as a v3
+// fallback. Use github.com/Tushar010402/qauth-go/qauth/v3 (native engine).
+//
 // QuantumAuth is a next-generation authentication and authorization protocol
 // designed to replace OAuth 2.0 and JWT with post-quantum cryptographic security.
 //
@@ -59,14 +63,14 @@ const (
 
 // Error types
 var (
-	ErrTokenExpired      = errors.New("token expired")
-	ErrTokenNotYetValid  = errors.New("token not yet valid")
-	ErrInvalidSignature  = errors.New("invalid signature")
-	ErrInvalidIssuer     = errors.New("invalid issuer")
-	ErrInvalidAudience   = errors.New("invalid audience")
-	ErrInvalidProof      = errors.New("invalid proof of possession")
-	ErrPolicyNotFound    = errors.New("policy not found")
-	ErrAccessDenied      = errors.New("access denied")
+	ErrTokenExpired     = errors.New("token expired")
+	ErrTokenNotYetValid = errors.New("token not yet valid")
+	ErrInvalidSignature = errors.New("invalid signature")
+	ErrInvalidIssuer    = errors.New("invalid issuer")
+	ErrInvalidAudience  = errors.New("invalid audience")
+	ErrInvalidProof     = errors.New("invalid proof of possession")
+	ErrPolicyNotFound   = errors.New("policy not found")
+	ErrAccessDenied     = errors.New("access denied")
 )
 
 // TokenType represents the type of QToken

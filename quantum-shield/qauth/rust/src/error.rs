@@ -52,7 +52,10 @@ impl ErrorCode {
 pub enum QAuthError {
     /// Token validation error with code
     #[error("Token validation failed: {code:?}")]
-    TokenValidation { code: ErrorCode },
+    TokenValidation {
+        /// Machine-readable reason.
+        code: ErrorCode,
+    },
 
     /// Cryptographic operation failed
     #[error("Cryptographic operation failed")]
@@ -81,6 +84,12 @@ pub enum QAuthError {
     /// Key not found
     #[error("Key not found: {0}")]
     KeyNotFound(String),
+
+    /// A compact presentation named state this verifier does not hold (an
+    /// unknown token reference or client key ID). Not an authorization
+    /// decision: the client must resend the full value; nothing is accepted.
+    #[error("Full presentation required: {0}")]
+    PresentationRequired(&'static str),
 
     /// Internal error
     #[error("Internal error")]

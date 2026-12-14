@@ -46,16 +46,16 @@ fn main() {
         "help" | "--help" | "-h" => {
             print_help();
             Ok(())
-        }
+        },
         "version" | "--version" | "-v" => {
             println!("qauth {}", env!("CARGO_PKG_VERSION"));
             Ok(())
-        }
+        },
         _ => {
             eprintln!("Unknown command: {}", args[1]);
             print_help();
             std::process::exit(1);
-        }
+        },
     };
 
     if let Err(e) = result {
@@ -126,7 +126,7 @@ fn cmd_keygen(args: &[String]) -> Result<(), String> {
                     return Err("--output requires a path".to_string());
                 }
                 output_path = Some(PathBuf::from(&args[i]));
-            }
+            },
             "--help" | "-h" => {
                 println!(
                     r#"Generate issuer keys
@@ -140,10 +140,10 @@ OPTIONS:
 "#
                 );
                 return Ok(());
-            }
+            },
             _ => {
                 return Err(format!("Unknown option: {}", args[i]));
-            }
+            },
         }
         i += 1;
     }
@@ -170,15 +170,21 @@ OPTIONS:
             fs::write(&path, &json)
                 .map_err(|e| format!("Failed to write to {}: {}", path.display(), e))?;
             eprintln!("Keys saved to: {}", path.display());
-        }
+        },
         None => {
             println!("{}", json);
-        }
+        },
     }
 
     eprintln!("Key ID: {}", key_file.key_id);
-    eprintln!("Ed25519 public key size: {} bytes", signing_keys.ed25519.public_key_bytes().len());
-    eprintln!("ML-DSA-65 public key size: {} bytes", signing_keys.mldsa.public_key_bytes().len());
+    eprintln!(
+        "Ed25519 public key size: {} bytes",
+        signing_keys.ed25519.public_key_bytes().len()
+    );
+    eprintln!(
+        "ML-DSA-65 public key size: {} bytes",
+        signing_keys.mldsa.public_key_bytes().len()
+    );
 
     Ok(())
 }
@@ -218,42 +224,42 @@ fn cmd_token_create(args: &[String]) -> Result<(), String> {
                     return Err("--keys requires a path".to_string());
                 }
                 keys_path = Some(PathBuf::from(&args[i]));
-            }
+            },
             "--subject" | "-s" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--subject requires a value".to_string());
                 }
                 subject = Some(args[i].clone());
-            }
+            },
             "--issuer" | "-i" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--issuer requires a value".to_string());
                 }
                 issuer = args[i].clone();
-            }
+            },
             "--audience" | "-a" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--audience requires a value".to_string());
                 }
                 audience = args[i].clone();
-            }
+            },
             "--policy" | "-p" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--policy requires a value".to_string());
                 }
                 policy_ref = args[i].clone();
-            }
+            },
             "--validity" | "-v" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--validity requires a value".to_string());
                 }
                 validity = args[i].parse().map_err(|_| "Invalid validity")?;
-            }
+            },
             "--claim" | "-c" => {
                 i += 1;
                 if i >= args.len() {
@@ -264,7 +270,7 @@ fn cmd_token_create(args: &[String]) -> Result<(), String> {
                     return Err("--claim must be in format key=value".to_string());
                 }
                 claims.push((parts[0].to_string(), parts[1].to_string()));
-            }
+            },
             "--help" | "-h" => {
                 println!(
                     r#"Create an access token
@@ -284,10 +290,10 @@ OPTIONS:
 "#
                 );
                 return Ok(());
-            }
+            },
             _ => {
                 return Err(format!("Unknown option: {}", args[i]));
-            }
+            },
         }
         i += 1;
     }
@@ -296,10 +302,10 @@ OPTIONS:
     let subject = subject.ok_or("--subject is required")?;
 
     // Load keys
-    let key_json = fs::read_to_string(&keys_path)
-        .map_err(|e| format!("Failed to read keys: {}", e))?;
-    let key_file: KeyFile = serde_json::from_str(&key_json)
-        .map_err(|e| format!("Failed to parse keys: {}", e))?;
+    let key_json =
+        fs::read_to_string(&keys_path).map_err(|e| format!("Failed to read keys: {}", e))?;
+    let key_file: KeyFile =
+        serde_json::from_str(&key_json).map_err(|e| format!("Failed to parse keys: {}", e))?;
 
     let signing_keys = load_signing_keys(&key_file)?;
     let encryption_key = load_encryption_key(&key_file)?;
@@ -314,8 +320,8 @@ OPTIONS:
 
     for (key, value) in claims {
         // Try to parse as JSON, otherwise treat as string
-        let json_value: serde_json::Value = serde_json::from_str(&value)
-            .unwrap_or_else(|_| serde_json::Value::String(value));
+        let json_value: serde_json::Value =
+            serde_json::from_str(&value).unwrap_or(serde_json::Value::String(value));
         builder = builder.claim(&key, json_value);
     }
 
@@ -328,7 +334,11 @@ OPTIONS:
     println!("{}", token_string);
 
     eprintln!("\nToken created successfully:");
-    eprintln!("  Size: {} bytes ({} chars)", token.to_bytes().len(), token_string.len());
+    eprintln!(
+        "  Size: {} bytes ({} chars)",
+        token.to_bytes().len(),
+        token_string.len()
+    );
     eprintln!("  Subject: {}", subject);
     eprintln!("  Issuer: {}", issuer);
     eprintln!("  Audience: {}", audience);
@@ -351,14 +361,14 @@ fn cmd_token_validate(args: &[String]) -> Result<(), String> {
                     return Err("--keys requires a path".to_string());
                 }
                 keys_path = Some(PathBuf::from(&args[i]));
-            }
+            },
             "--token" | "-t" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--token requires a value".to_string());
                 }
                 token_string = Some(args[i].clone());
-            }
+            },
             "--help" | "-h" => {
                 println!(
                     r#"Validate a token
@@ -373,10 +383,10 @@ OPTIONS:
 "#
                 );
                 return Ok(());
-            }
+            },
             _ => {
                 return Err(format!("Unknown option: {}", args[i]));
-            }
+            },
         }
         i += 1;
     }
@@ -392,26 +402,28 @@ OPTIONS:
                 .read_to_string(&mut buffer)
                 .map_err(|e| format!("Failed to read stdin: {}", e))?;
             buffer.trim().to_string()
-        }
+        },
     };
 
     // Load keys
-    let key_json = fs::read_to_string(&keys_path)
-        .map_err(|e| format!("Failed to read keys: {}", e))?;
-    let key_file: KeyFile = serde_json::from_str(&key_json)
-        .map_err(|e| format!("Failed to parse keys: {}", e))?;
+    let key_json =
+        fs::read_to_string(&keys_path).map_err(|e| format!("Failed to read keys: {}", e))?;
+    let key_file: KeyFile =
+        serde_json::from_str(&key_json).map_err(|e| format!("Failed to parse keys: {}", e))?;
 
     let verifying_keys = load_verifying_keys(&key_file)?;
     let encryption_key = load_encryption_key(&key_file)?;
 
     // Decode and validate
-    let token = QToken::decode(&token_string)
-        .map_err(|e| format!("Failed to decode token: {}", e))?;
+    let token =
+        QToken::decode(&token_string).map_err(|e| format!("Failed to decode token: {}", e))?;
 
-    token.verify_signatures(&verifying_keys)
+    token
+        .verify_signatures(&verifying_keys)
         .map_err(|e| format!("Signature verification failed: {}", e))?;
 
-    let payload = token.decrypt_payload(&encryption_key)
+    let payload = token
+        .decrypt_payload(&encryption_key)
         .map_err(|e| format!("Failed to decrypt payload: {}", e))?;
 
     if payload.is_expired() {
@@ -449,7 +461,7 @@ fn cmd_token_decode(args: &[String]) -> Result<(), String> {
                     return Err("--token requires a value".to_string());
                 }
                 token_string = Some(args[i].clone());
-            }
+            },
             "--help" | "-h" => {
                 println!(
                     r#"Decode a token (without validation)
@@ -463,10 +475,10 @@ OPTIONS:
 "#
                 );
                 return Ok(());
-            }
+            },
             _ => {
                 return Err(format!("Unknown option: {}", args[i]));
-            }
+            },
         }
         i += 1;
     }
@@ -480,18 +492,18 @@ OPTIONS:
                 .read_to_string(&mut buffer)
                 .map_err(|e| format!("Failed to read stdin: {}", e))?;
             buffer.trim().to_string()
-        }
+        },
     };
 
     // Decode (no validation)
-    let token = QToken::decode(&token_string)
-        .map_err(|e| format!("Failed to decode token: {}", e))?;
+    let token =
+        QToken::decode(&token_string).map_err(|e| format!("Failed to decode token: {}", e))?;
 
     let token_bytes = token.to_bytes();
     println!("Token Header:");
     println!("  Version: {}", token.header.version);
     println!("  Type: {:?}", token.header.token_type);
-    println!("  Key ID: {}", hex::encode(&token.header.key_id));
+    println!("  Key ID: {}", hex::encode(token.header.key_id));
     println!("  Timestamp: {}", token.header.timestamp);
     println!("\nToken Size: {} bytes", token_bytes.len());
 
@@ -528,28 +540,28 @@ fn cmd_proof_create(args: &[String]) -> Result<(), String> {
                     return Err("--method requires a value".to_string());
                 }
                 method = args[i].clone();
-            }
+            },
             "--uri" | "-u" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--uri requires a value".to_string());
                 }
                 uri = args[i].clone();
-            }
+            },
             "--token" | "-t" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--token requires a value".to_string());
                 }
                 token_string = Some(args[i].clone());
-            }
+            },
             "--body" | "-b" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--body requires a value".to_string());
                 }
                 body = Some(args[i].clone());
-            }
+            },
             "--help" | "-h" => {
                 println!(
                     r#"Create a proof of possession
@@ -569,10 +581,10 @@ In production, you would reuse the same keypair across requests.
 "#
                 );
                 return Ok(());
-            }
+            },
             _ => {
                 return Err(format!("Unknown option: {}", args[i]));
-            }
+            },
         }
         i += 1;
     }
@@ -584,14 +596,10 @@ In production, you would reuse the same keypair across requests.
 
     let body_bytes = body.as_ref().map(|b| b.as_bytes());
 
-    let proof = proof_generator.create_proof(
-        &method,
-        &uri,
-        body_bytes,
-        token_string.as_bytes(),
-    );
+    let proof = proof_generator.create_proof(&method, &uri, body_bytes, token_string.as_bytes());
 
-    let proof_string = proof.encode()
+    let proof_string = proof
+        .encode()
         .map_err(|e| format!("Failed to encode proof: {}", e))?;
 
     println!("{}", proof_string);
@@ -599,7 +607,7 @@ In production, you would reuse the same keypair across requests.
     eprintln!("\nProof created:");
     eprintln!("  Method: {}", method);
     eprintln!("  URI: {}", uri);
-    eprintln!("  Client Public Key: {}", hex::encode(&public_key));
+    eprintln!("  Client Public Key: {}", hex::encode(public_key));
     eprintln!("  Proof Size: {} bytes", proof_string.len());
 
     Ok(())
@@ -635,28 +643,28 @@ fn cmd_policy_eval(args: &[String]) -> Result<(), String> {
                     return Err("--policy requires a path".to_string());
                 }
                 policy_path = Some(PathBuf::from(&args[i]));
-            }
+            },
             "--resource" | "-r" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--resource requires a value".to_string());
                 }
                 resource = Some(args[i].clone());
-            }
+            },
             "--action" | "-a" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--action requires a value".to_string());
                 }
                 action = Some(args[i].clone());
-            }
+            },
             "--subject" | "-s" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("--subject requires a value".to_string());
                 }
                 subject_id = args[i].clone();
-            }
+            },
             "--help" | "-h" => {
                 println!(
                     r#"Evaluate a policy
@@ -673,10 +681,10 @@ OPTIONS:
 "#
                 );
                 return Ok(());
-            }
+            },
             _ => {
                 return Err(format!("Unknown option: {}", args[i]));
-            }
+            },
         }
         i += 1;
     }
@@ -686,17 +694,19 @@ OPTIONS:
     let action = action.ok_or("--action is required")?;
 
     // Load policy
-    let policy_json = fs::read_to_string(&policy_path)
-        .map_err(|e| format!("Failed to read policy: {}", e))?;
+    let policy_json =
+        fs::read_to_string(&policy_path).map_err(|e| format!("Failed to read policy: {}", e))?;
 
     let mut engine = PolicyEngine::new();
-    engine.load_policy_json(&policy_json)
+    engine
+        .load_policy_json(&policy_json)
         .map_err(|e| format!("Failed to load policy: {}", e))?;
 
     // Get policy ID from the JSON
-    let policy_data: serde_json::Value = serde_json::from_str(&policy_json)
-        .map_err(|e| format!("Invalid policy JSON: {}", e))?;
-    let policy_id = policy_data["id"].as_str()
+    let policy_data: serde_json::Value =
+        serde_json::from_str(&policy_json).map_err(|e| format!("Invalid policy JSON: {}", e))?;
+    let policy_id = policy_data["id"]
+        .as_str()
         .ok_or("Policy must have an 'id' field")?;
 
     // Build context
@@ -717,7 +727,8 @@ OPTIONS:
     };
 
     // Evaluate
-    let result = engine.evaluate(policy_id, &context)
+    let result = engine
+        .evaluate(policy_id, &context)
         .map_err(|e| format!("Evaluation failed: {}", e))?;
 
     println!("Decision: {:?}", result.effect);
@@ -755,7 +766,8 @@ fn load_signing_keys(key_file: &KeyFile) -> Result<IssuerSigningKeys, String> {
         &ed25519_private,
         &mldsa_public,
         &mldsa_private,
-    ).map_err(|e| format!("Failed to load signing keys: {}", e))
+    )
+    .map_err(|e| format!("Failed to load signing keys: {}", e))
 }
 
 fn load_verifying_keys(key_file: &KeyFile) -> Result<IssuerVerifyingKeys, String> {

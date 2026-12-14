@@ -1,0 +1,131 @@
+name: QAuth isolated state verification
+
+on:
+  pull_request:
+    branches: [master, main]
+    paths:
+      - 'quantum-shield/qauth/**'
+      - '.github/workflows/qauth-state-verification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: qauth_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: qauth-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d qauth_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      QAUTH_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_test sslmode=disable"
+      CARGO_TERM_COLOR: never
+      RUST_BACKTRACE: 1
+    defaults:
+      run:
+        working-directory: quantum-shield/qauth/rust
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Native core tests
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          rustc --version | tee verification-logs/toolchain.txt
+          cargo test --lib --features postgres-state 2>&1 | tee verification-logs/core.txt
+      - name: Disposable PostgreSQL integration
+        if: always()
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          cargo test --features postgres-state --test postgres_state -- --ignored --nocapture 2>&1 | tee verification-logs/postgres.txt
+      - name: Disposable PostgreSQL retention
+        if: always()
+        env:
+          PGPASSWORD: qauth-test-only
+          QAUTH_RETENTION_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_retention_test sslmode=disable"
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_retention_test"
+          cargo test --features postgres-state --test postgres_retention -- --ignored --nocapture 2>&1 | tee verification-logs/retention.txt
+      - name: Disposable PostgreSQL operator control plane
+        if: always()
+        env:
+          PGPASSWORD: qauth-test-only
+          QAUTH_ADMIN_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_admin_test sslmode=disable"
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_admin_test"
+          cargo test --features postgres-state --test postgres_admin -- --ignored --nocapture 2>&1 | tee verification-logs/admin.txt
+      - name: Disposable PostgreSQL OIDC adapter state
+        if: always()
+        env:
+          PGPASSWORD: qauth-test-only
+          QAUTH_ADAPTER_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_adapter_test sslmode=disable"
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_adapter_test"
+          cargo test --features postgres-state --test postgres_adapter -- --ignored --nocapture 2>&1 | tee verification-logs/adapter.txt
+      - name: Disposable PostgreSQL policy lifecycle
+        if: always()
+        env:
+          PGPASSWORD: qauth-test-only
+          QAUTH_POLICY_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_policy_test sslmode=disable"
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_policy_test"
+          cargo test --features postgres-state --test postgres_policy -- --ignored --nocapture 2>&1 | tee verification-logs/policy.txt
+      - name: Disposable PostgreSQL issuer key registry
+        if: always()
+        env:
+          PGPASSWORD: qauth-test-only
+          QAUTH_KEYS_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_keys_test sslmode=disable"
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_keys_test"
+          cargo test --features postgres-state --test postgres_keys -- --ignored --nocapture 2>&1 | tee verification-logs/keys.txt
+      - name: Disposable PostgreSQL audit chain and restore fence
+        if: always()
+        env:
+          PGPASSWORD: qauth-test-only
+          QAUTH_AUDIT_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_audit_test sslmode=disable"
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_audit_test"
+          cargo test --features postgres-state --test postgres_audit -- --ignored --nocapture 2>&1 | tee verification-logs/audit.txt
+      - name: Disposable PostgreSQL concurrency races
+        if: always()
+        env:
+          PGPASSWORD: qauth-test-only
+          QAUTH_RACE_TEST_DATABASE_URL: "host=127.0.0.1 port=5432 user=postgres password=qauth-test-only dbname=qauth_race_test sslmode=disable"
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE qauth_race_test"
+          cargo test --features postgres-state --test postgres_concurrency -- --ignored --nocapture 2>&1 | tee verification-logs/concurrency.txt
+      - name: Preserve diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qauth-native-state-diagnostics
+          path: quantum-shield/qauth/rust/verification-logs/
+          if-no-files-found: warn
+          retention-days: 7

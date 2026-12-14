@@ -1,0 +1,44 @@
+# QAuth OIDC identity adapter (template; not validated with
+# systemd-analyze on the development Mac). Secrets come from systemd
+# credentials, never from the unit or the environment file.
+[Unit]
+Description=QAuth OIDC identity adapter (experimental)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=qauth
+Group=qauth
+EnvironmentFile=/etc/qauth/qauth-oidc-adapter.env
+# 0600 credential files, readable only by this unit at $CREDENTIALS_DIRECTORY.
+LoadCredential=adapter.private.json:/etc/qauth/credentials/adapter.private.json
+LoadCredential=adapter.secret:/etc/qauth/credentials/adapter.secret
+LoadCredential=oidc-client.secret:/etc/qauth/credentials/oidc-client.secret
+Environment=QAUTH_ADAPTER_SIGNING_KEY_FILE=%d/adapter.private.json
+Environment=QAUTH_ADAPTER_SECRET_FILE=%d/adapter.secret
+Environment=QAUTH_OIDC_CLIENT_SECRET_FILE=%d/oidc-client.secret
+ExecStart=/opt/qauth/bin/qauth-oidc-adapter
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

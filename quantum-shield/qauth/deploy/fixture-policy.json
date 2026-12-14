@@ -1,0 +1,16 @@
+{
+  "id": "urn:qauth:mac-fixture:resource",
+  "version": "fixture-v1",
+  "issuer": "https://qauth.example.test/",
+  "rules": [
+    {
+      "effect": "allow",
+      "resources": [
+        "demo/resource"
+      ],
+      "actions": [
+        "read"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{"check":"pk_len_1984","result":"PASS"}
+{"check":"sk_len_64","result":"PASS"}
+{"check":"sig_len_3373","result":"PASS"}
+{"check":"verify_official_emptyctx","result":"PASS"}
+{"check":"verify_official_withctx","result":"PASS"}
+{"check":"ctx_binding_1","result":"PASS"}
+{"check":"ctx_binding_2","result":"PASS"}
+{"check":"reject_modified_message","result":"PASS"}
+{"check":"reject_zeroed_mldsa_half","result":"PASS"}
+{"check":"reject_zeroed_ed25519_half","result":"PASS"}
+{"check":"derived_pk_matches_vector","result":"PASS"}
+{"check":"our_signature_verifies_emptyctx","result":"PASS"}
+{"check":"our_signature_verifies_withctx","result":"PASS"}
+{"check":"our_signing_deterministic","result":"PASS"}
+{"info":"official_vector_matches_our_deterministic_signing","value":false}
+OVERALL PASS

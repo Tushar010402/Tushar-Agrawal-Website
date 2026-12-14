@@ -1,0 +1,235 @@
+11:46  up 7 days, 23:13, 4 users, load averages: 178.00 165.46 105.61
+{
+  "batch": 16,
+  "method": "interleaved random order per round; per-request mean of a batch; thread CPU time and wall time",
+  "paired_cpu_ratios": [
+    {
+      "a": "qauth-v3-compact",
+      "b": "qauth-v3-full",
+      "cpu_ratio_p25": 0.39025465030029993,
+      "cpu_ratio_p50": 0.427066793590678,
+      "cpu_ratio_p75": 0.47482968010134213
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "hybrid-httpsig-digest-reference",
+      "cpu_ratio_p25": 0.42177052231517437,
+      "cpu_ratio_p50": 0.45371730210438305,
+      "cpu_ratio_p75": 0.4980233949381242
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "hybrid-httpsig-digest-reference-cached",
+      "cpu_ratio_p25": 0.6670543542738332,
+      "cpu_ratio_p50": 0.7051318019001445,
+      "cpu_ratio_p75": 0.7577900726605352
+    },
+    {
+      "a": "qauth-v3-full",
+      "b": "hybrid-httpsig-digest-reference",
+      "cpu_ratio_p25": 0.9721920511702351,
+      "cpu_ratio_p50": 1.0629096153768645,
+      "cpu_ratio_p75": 1.1450403047238544
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "hybrid-dpop-reference",
+      "cpu_ratio_p25": 0.3949603295353042,
+      "cpu_ratio_p50": 0.4303850502479324,
+      "cpu_ratio_p75": 0.4725819426917755
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "pq-dpop-mldsa65",
+      "cpu_ratio_p25": 0.5850197262877169,
+      "cpu_ratio_p50": 0.6253330917151682,
+      "cpu_ratio_p75": 0.6945528115120886
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "pq-httpsig-digest-mldsa65",
+      "cpu_ratio_p25": 0.6280786655858601,
+      "cpu_ratio_p50": 0.6760910641945099,
+      "cpu_ratio_p75": 0.7512923123307256
+    },
+    {
+      "a": "qauth-v3-compact",
+      "b": "dpop-eddsa",
+      "cpu_ratio_p25": 1.1382646382414505,
+      "cpu_ratio_p50": 1.2630713431179859,
+      "cpu_ratio_p75": 1.3658747523616246
+    }
+  ],
+  "profiles": [
+    {
+      "cpu_us": {
+        "p50": 180.82375,
+        "p95": 200.7000625
+      },
+      "profile": "bearer-jwt-eddsa",
+      "wall_us": {
+        "p50": 184.0200625,
+        "p95": 266.2146875,
+        "p99": 2331.997
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 1157.7489375,
+        "p95": 1235.26225
+      },
+      "profile": "bearer-jwt-es256",
+      "wall_us": {
+        "p50": 1200.9496875,
+        "p95": 2693.3234375,
+        "p99": 3894.2801875
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 422.1940625,
+        "p95": 472.8651875
+      },
+      "profile": "dpop-eddsa",
+      "wall_us": {
+        "p50": 439.725125,
+        "p95": 852.81375,
+        "p99": 2209.1991875
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 2317.18425,
+        "p95": 2525.8696875
+      },
+      "profile": "dpop-es256",
+      "wall_us": {
+        "p50": 2452.061875,
+        "p95": 4384.7224375,
+        "p99": 6465.0908125
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 200.3801875,
+        "p95": 225.36075
+      },
+      "profile": "mtls-bound-jwt-eddsa",
+      "wall_us": {
+        "p50": 203.270625,
+        "p95": 353.45375,
+        "p99": 813.4526875
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 385.664,
+        "p95": 431.8095625
+      },
+      "profile": "httpsig-digest-eddsa",
+      "wall_us": {
+        "p50": 397.505,
+        "p95": 716.5191875,
+        "p99": 4389.7566875
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 274.5906875,
+        "p95": 305.5616875
+      },
+      "profile": "bearer-jwt-mldsa65",
+      "wall_us": {
+        "p50": 280.4599375,
+        "p95": 426.7601875,
+        "p99": 998.751125
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 841.5431875,
+        "p95": 924.524375
+      },
+      "profile": "pq-dpop-mldsa65",
+      "wall_us": {
+        "p50": 859.709375,
+        "p95": 2104.0655,
+        "p99": 3417.9478125
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 1214.219125,
+        "p95": 1347.73525
+      },
+      "profile": "hybrid-dpop-reference",
+      "wall_us": {
+        "p50": 1260.4696875,
+        "p95": 2419.6554375,
+        "p99": 5185.3541875
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 780.947625,
+        "p95": 862.3913125
+      },
+      "profile": "pq-httpsig-digest-mldsa65",
+      "wall_us": {
+        "p50": 801.7624375,
+        "p95": 1373.740625,
+        "p99": 2319.95625
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 1180.9018125,
+        "p95": 1301.00825
+      },
+      "profile": "hybrid-httpsig-digest-reference",
+      "wall_us": {
+        "p50": 1207.4378125,
+        "p95": 2280.790125,
+        "p99": 4633.5109375
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 741.5215,
+        "p95": 819.9864375
+      },
+      "profile": "hybrid-httpsig-digest-reference-cached",
+      "wall_us": {
+        "p50": 766.6888125,
+        "p95": 1659.5480625,
+        "p99": 2912.7563125
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 1230.22075,
+        "p95": 1368.695625
+      },
+      "profile": "qauth-v3-full",
+      "wall_us": {
+        "p50": 1283.830375,
+        "p95": 2769.606625,
+        "p99": 6024.37875
+      }
+    },
+    {
+      "cpu_us": {
+        "p50": 527.8656875,
+        "p95": 585.494375
+      },
+      "profile": "qauth-v3-compact",
+      "wall_us": {
+        "p50": 555.757125,
+        "p95": 1101.71125,
+        "p99": 1837.798
+      }
+    }
+  ],
+  "rounds": 150
+}
+11:47  up 7 days, 23:14, 4 users, load averages: 105.62 148.91 103.30

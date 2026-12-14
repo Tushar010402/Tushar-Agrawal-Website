@@ -1,0 +1,34 @@
+TLC2 Version 2026.12.13.190036 (rev: 5b5eae3)
+Warning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 25 and seed -1960942361809389303 with 1 worker on 16 cores with 989MB heap and 64MB offheap memory [pid: 95814] (Mac OS X 26.6.2 x86_64, Homebrew 11.0.27 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file /Users/macbookpro/Desktop/wt-qauth-r2/quantum-shield/qauth/research/formal/QAuthTxnWindow.tla
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-11560481018834360151/Integers.tla (jar:file:/private/tmp/claude-501/s/719728294899/scratchpad/r2/tlc/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-11560481018834360151/FiniteSets.tla (jar:file:/private/tmp/claude-501/s/719728294899/scratchpad/r2/tlc/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-11560481018834360151/_TLCTrace.tla (jar:file:/private/tmp/claude-501/s/719728294899/scratchpad/r2/tlc/tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-11560481018834360151/Naturals.tla (jar:file:/private/tmp/claude-501/s/719728294899/scratchpad/r2/tlc/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-11560481018834360151/Sequences.tla (jar:file:/private/tmp/claude-501/s/719728294899/scratchpad/r2/tlc/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-11560481018834360151/TLC.tla (jar:file:/private/tmp/claude-501/s/719728294899/scratchpad/r2/tlc/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file /private/var/folders/5h/7n82ff1n7lz3znl_xj9tppbw0000gn/T/tlc-11560481018834360151/TLCExt.tla (jar:file:/private/tmp/claude-501/s/719728294899/scratchpad/r2/tlc/tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module QAuthTxnWindow
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module QAuthTxnWindow
+Starting... (2026-12-14 15:44:41)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-14 15:44:42.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.4E-13
+3485 states generated, 1026 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 11.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 6 and the 95th percentile is 4).
+Finished in 03s at (2026-12-14 15:44:42)

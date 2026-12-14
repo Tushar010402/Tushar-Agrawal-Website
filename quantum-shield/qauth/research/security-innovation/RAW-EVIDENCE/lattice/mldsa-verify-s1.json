@@ -1,0 +1,93 @@
+{
+  "batch": 32,
+  "method": "interleaved random order per round; per-round mean of a batch; thread CPU time",
+  "paired_cpu_ratios": [
+    {
+      "a": "rustcrypto-cached",
+      "b": "rustcrypto-decode",
+      "p25": 0.41506257908379074,
+      "p50": 0.42054219909115625,
+      "p75": 0.42213540068304944
+    },
+    {
+      "a": "rustcrypto-cached",
+      "b": "pqclean-per-call",
+      "p25": 1.2998638826598725,
+      "p50": 1.3035106099968141,
+      "p75": 1.3084468802457465
+    },
+    {
+      "a": "rustcrypto-cached",
+      "b": "libcrux-per-call",
+      "p25": 0.7872386707747642,
+      "p50": 0.7908750939883868,
+      "p75": 0.7936417185612816
+    },
+    {
+      "a": "rustcrypto-decode",
+      "b": "pqclean-per-call",
+      "p25": 3.091812777370095,
+      "p50": 3.0994284803298524,
+      "p75": 3.178172699380609
+    },
+    {
+      "a": "libcrux-per-call",
+      "b": "pqclean-per-call",
+      "p25": 1.643564917357308,
+      "p50": 1.6489821057666476,
+      "p75": 1.6575090193918292
+    }
+  ],
+  "profiles": [
+    {
+      "cpu_us": {
+        "p25": 37.25121875,
+        "p50": 37.34071875,
+        "p75": 37.647125
+      },
+      "variant": "rustcrypto-cached",
+      "wall_us": {
+        "p50": 37.33440625,
+        "p95": 45.76228125
+      }
+    },
+    {
+      "cpu_us": {
+        "p25": 88.5998125,
+        "p50": 88.7296875,
+        "p75": 91.81090625
+      },
+      "variant": "rustcrypto-decode",
+      "wall_us": {
+        "p50": 88.72378125,
+        "p95": 101.186125
+      }
+    },
+    {
+      "cpu_us": {
+        "p25": 28.59290625,
+        "p50": 28.65175,
+        "p75": 28.729375
+      },
+      "variant": "pqclean-per-call",
+      "wall_us": {
+        "p50": 28.646125,
+        "p95": 31.6118125
+      }
+    },
+    {
+      "cpu_us": {
+        "p25": 47.1429375,
+        "p50": 47.264375,
+        "p75": 47.7463125
+      },
+      "variant": "libcrux-per-call",
+      "wall_us": {
+        "p50": 47.258875,
+        "p95": 52.129875
+      }
+    }
+  ],
+  "rounds": 60,
+  "scheme": "ML-DSA-65"
+}

@@ -1,0 +1,15 @@
+# One bounded retention run (template). Triggered by qauth-retention.timer.
+[Unit]
+Description=QAuth bounded retention run
+
+[Service]
+Type=oneshot
+User=qauth-retention
+EnvironmentFile=/etc/qauth/qauth-retention.env
+ExecStart=/opt/qauth/bin/qauth-retention
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

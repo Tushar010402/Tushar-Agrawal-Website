@@ -1,5 +1,7 @@
 # QAuth Policy Language Specification
 
+> **v3 note.** QAuth v3 uses this policy language only as restricted by [EXPERIMENTAL-POLICY-HARDENING.md](EXPERIMENTAL-POLICY-HARDENING.md) (strict fields, deny precedence, no ignored conditions); where they differ, the hardening note governs. Token and proof formats are defined in [QAUTH-V3.md](QAUTH-V3.md).
+
 **Version**: 1.0.0
 **Status**: Draft
 **Last Updated**: 2026-01-30

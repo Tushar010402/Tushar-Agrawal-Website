@@ -9,23 +9,34 @@ use chacha20poly1305::{
 };
 use ed25519_dalek::{
     Signature as Ed25519Signature, Signer, SigningKey as Ed25519SigningKey,
-    Verifier, VerifyingKey as Ed25519VerifyingKey,
+    VerifyingKey as Ed25519VerifyingKey,
 };
-use pqcrypto_dilithium::dilithium3::{
+use pqcrypto_mldsa::mldsa65::{
     self, DetachedSignature as MlDsaSignature, PublicKey as MlDsaPublicKey,
     SecretKey as MlDsaSecretKey,
 };
 use pqcrypto_traits::sign::{DetachedSignature, PublicKey, SecretKey};
 use sha2::{Digest, Sha256};
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::ZeroizeOnDrop;
 
-/// Size constants
+/// Ed25519 signature length in bytes.
 pub const ED25519_SIGNATURE_SIZE: usize = 64;
-pub const MLDSA_SIGNATURE_SIZE: usize = 3309; // Dilithium3 signature size
+/// FIPS 204 ML-DSA-65 signature length in bytes.
+pub const MLDSA_SIGNATURE_SIZE: usize = 3309;
+/// ML-DSA-65 encoded public-key length.
+pub const MLDSA_PUBLIC_KEY_SIZE: usize = 1952;
+/// ML-DSA-65 encoded secret-key length.
+pub const MLDSA_SECRET_KEY_SIZE: usize = 4032;
+const HYBRID_KEY_ID_DOMAIN: &[u8] = b"QAuth/Ed25519-ML-DSA-65/key-id/v3\0";
+/// Concatenated Ed25519 + ML-DSA-65 signature length in bytes.
 pub const DUAL_SIGNATURE_SIZE: usize = ED25519_SIGNATURE_SIZE + MLDSA_SIGNATURE_SIZE;
+/// XChaCha20-Poly1305 nonce length in bytes.
 pub const XCHACHA20_NONCE_SIZE: usize = 24;
+/// Poly1305 authentication tag length in bytes.
 pub const XCHACHA20_TAG_SIZE: usize = 16;
+/// Symmetric key length in bytes.
 pub const KEY_SIZE: usize = 32;
+/// Hybrid key identifier length in bytes (SHA-256 output).
 pub const KEY_ID_SIZE: usize = 32;
 
 /// Ed25519 signing key pair
@@ -64,7 +75,7 @@ impl Ed25519KeyPair {
     }
 }
 
-/// ML-DSA-65 (Dilithium3) signing key pair
+/// ML-DSA-65 signing key pair
 #[derive(ZeroizeOnDrop)]
 pub struct MlDsaKeyPair {
     #[zeroize(skip)]
@@ -76,7 +87,7 @@ pub struct MlDsaKeyPair {
 impl MlDsaKeyPair {
     /// Generate a new random keypair
     pub fn generate() -> Self {
-        let (public_key, secret_key) = dilithium3::keypair();
+        let (public_key, secret_key) = mldsa65::keypair();
         Self {
             public_key,
             secret_key,
@@ -90,7 +101,7 @@ impl MlDsaKeyPair {
 
     /// Sign a message
     pub fn sign(&self, message: &[u8]) -> Vec<u8> {
-        let sig = dilithium3::detached_sign(message, &self.secret_key);
+        let sig = mldsa65::detached_sign(message, &self.secret_key);
         sig.as_bytes().to_vec()
     }
 
@@ -101,9 +112,18 @@ impl MlDsaKeyPair {
 
     /// Create from raw bytes
     pub fn from_bytes(public_bytes: &[u8], secret_bytes: &[u8]) -> Result<Self> {
-        let public_key = MlDsaPublicKey::from_bytes(public_bytes)
-            .map_err(|_| QAuthError::CryptoError)?;
-        let secret_key = MlDsaSecretKey::from_bytes(secret_bytes)
+        if public_bytes.len() != MLDSA_PUBLIC_KEY_SIZE
+            || secret_bytes.len() != MLDSA_SECRET_KEY_SIZE
+        {
+            return Err(QAuthError::CryptoError);
+        }
+        let public_key =
+            MlDsaPublicKey::from_bytes(public_bytes).map_err(|_| QAuthError::CryptoError)?;
+        let secret_key =
+            MlDsaSecretKey::from_bytes(secret_bytes).map_err(|_| QAuthError::CryptoError)?;
+        let challenge = b"QAuth/ML-DSA-65/key-import/v3";
+        let signature = mldsa65::detached_sign(challenge, &secret_key);
+        mldsa65::verify_detached_signature(&signature, challenge, &public_key)
             .map_err(|_| QAuthError::CryptoError)?;
         Ok(Self {
             public_key,
@@ -114,7 +134,9 @@ impl MlDsaKeyPair {
 
 /// Combined issuer signing keys for dual signatures
 pub struct IssuerSigningKeys {
+    /// Classical Ed25519 signing key pair.
     pub ed25519: Ed25519KeyPair,
+    /// Post-quantum ML-DSA-65 signing key pair.
     pub mldsa: MlDsaKeyPair,
 }
 
@@ -155,7 +177,7 @@ impl IssuerSigningKeys {
     /// Compute the Key ID (SHA-256 of combined public keys)
     pub fn key_id(&self) -> [u8; KEY_ID_SIZE] {
         let mut hasher = Sha256::new();
-        hasher.update(&[0x51, 0x41]); // "QA" magic bytes
+        hasher.update(HYBRID_KEY_ID_DOMAIN);
         hasher.update(self.ed25519.public_key_bytes());
         hasher.update(self.mldsa.public_key_bytes());
         hasher.finalize().into()
@@ -173,25 +195,27 @@ impl IssuerSigningKeys {
 }
 
 /// Combined public keys for verification
+#[derive(Clone)]
 pub struct IssuerVerifyingKeys {
+    /// Classical Ed25519 verifying key.
     pub ed25519: Ed25519VerifyingKey,
+    /// Post-quantum ML-DSA-65 verifying key.
     pub mldsa: MlDsaPublicKey,
 }
 
 impl IssuerVerifyingKeys {
     /// Create from raw bytes
     pub fn from_bytes(ed25519_bytes: &[u8; 32], mldsa_bytes: &[u8]) -> Result<Self> {
-        let ed25519 = Ed25519VerifyingKey::from_bytes(ed25519_bytes)
-            .map_err(|_| QAuthError::CryptoError)?;
-        let mldsa = MlDsaPublicKey::from_bytes(mldsa_bytes)
-            .map_err(|_| QAuthError::CryptoError)?;
+        let ed25519 =
+            Ed25519VerifyingKey::from_bytes(ed25519_bytes).map_err(|_| QAuthError::CryptoError)?;
+        let mldsa = MlDsaPublicKey::from_bytes(mldsa_bytes).map_err(|_| QAuthError::CryptoError)?;
         Ok(Self { ed25519, mldsa })
     }
 
     /// Compute the Key ID
     pub fn key_id(&self) -> [u8; KEY_ID_SIZE] {
         let mut hasher = Sha256::new();
-        hasher.update(&[0x51, 0x41]); // "QA" magic bytes
+        hasher.update(HYBRID_KEY_ID_DOMAIN);
         hasher.update(self.ed25519.to_bytes());
         hasher.update(self.mldsa.as_bytes());
         hasher.finalize().into()
@@ -202,13 +226,16 @@ impl IssuerVerifyingKeys {
         // Verify Ed25519 signature
         let ed25519_sig = Ed25519Signature::from_bytes(&signature.ed25519);
         self.ed25519
-            .verify(message, &ed25519_sig)
+            .verify_strict(message, &ed25519_sig)
             .map_err(|_| QAuthError::CryptoError)?;
 
-        // Verify ML-DSA signature
-        let mldsa_sig = MlDsaSignature::from_bytes(&signature.mldsa)
-            .map_err(|_| QAuthError::CryptoError)?;
-        dilithium3::verify_detached_signature(&mldsa_sig, message, &self.mldsa)
+        // Reject truncated or padded ML-DSA signatures.
+        if signature.mldsa.len() != MLDSA_SIGNATURE_SIZE {
+            return Err(QAuthError::CryptoError);
+        }
+        let mldsa_sig =
+            MlDsaSignature::from_bytes(&signature.mldsa).map_err(|_| QAuthError::CryptoError)?;
+        mldsa65::verify_detached_signature(&mldsa_sig, message, &self.mldsa)
             .map_err(|_| QAuthError::CryptoError)?;
 
         Ok(())
@@ -218,7 +245,9 @@ impl IssuerVerifyingKeys {
 /// Dual signature (Ed25519 + ML-DSA-65)
 #[derive(Clone)]
 pub struct DualSignature {
+    /// Ed25519 signature over the transcript.
     pub ed25519: [u8; ED25519_SIGNATURE_SIZE],
+    /// ML-DSA-65 signature over the same transcript.
     pub mldsa: Vec<u8>,
 }
 
@@ -233,7 +262,7 @@ impl DualSignature {
 
     /// Deserialize from bytes
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
-        if bytes.len() < DUAL_SIGNATURE_SIZE {
+        if bytes.len() != DUAL_SIGNATURE_SIZE {
             return Err(QAuthError::InvalidInput("Signature too short".into()));
         }
 
@@ -242,7 +271,8 @@ impl DualSignature {
             .map_err(|_| QAuthError::InvalidInput("Invalid Ed25519 signature".into()))?;
 
         // Only take exactly MLDSA_SIGNATURE_SIZE bytes, not the remaining bytes
-        let mldsa = bytes[ED25519_SIGNATURE_SIZE..ED25519_SIGNATURE_SIZE + MLDSA_SIGNATURE_SIZE].to_vec();
+        let mldsa =
+            bytes[ED25519_SIGNATURE_SIZE..ED25519_SIGNATURE_SIZE + MLDSA_SIGNATURE_SIZE].to_vec();
 
         Ok(Self { ed25519, mldsa })
     }
@@ -277,7 +307,13 @@ impl EncryptionKey {
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
         let ciphertext = cipher
-            .encrypt(&nonce, chacha20poly1305::aead::Payload { msg: plaintext, aad })
+            .encrypt(
+                &nonce,
+                chacha20poly1305::aead::Payload {
+                    msg: plaintext,
+                    aad,
+                },
+            )
             .map_err(|_| QAuthError::CryptoError)?;
 
         Ok(EncryptedData {
@@ -292,14 +328,22 @@ impl EncryptionKey {
         let nonce = XNonce::from_slice(&encrypted.nonce);
 
         cipher
-            .decrypt(nonce, chacha20poly1305::aead::Payload { msg: &encrypted.ciphertext, aad })
+            .decrypt(
+                nonce,
+                chacha20poly1305::aead::Payload {
+                    msg: &encrypted.ciphertext,
+                    aad,
+                },
+            )
             .map_err(|_| QAuthError::CryptoError)
     }
 }
 
 /// Encrypted data with nonce
 pub struct EncryptedData {
+    /// Random XChaCha20 nonce, unique per encryption.
     pub nonce: [u8; XCHACHA20_NONCE_SIZE],
+    /// Ciphertext followed by the Poly1305 tag.
     pub ciphertext: Vec<u8>,
 }
 
@@ -353,6 +397,7 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ed25519_dalek::Verifier;
 
     #[test]
     fn test_ed25519_sign_verify() {
@@ -373,7 +418,40 @@ mod tests {
 
         let public_key = MlDsaPublicKey::from_bytes(&keypair.public_key_bytes()).unwrap();
         let sig = MlDsaSignature::from_bytes(&signature).unwrap();
-        assert!(dilithium3::verify_detached_signature(&sig, message, &public_key).is_ok());
+        assert!(mldsa65::verify_detached_signature(&sig, message, &public_key).is_ok());
+    }
+
+    #[test]
+    fn test_mldsa65_provider_dimensions_and_import() {
+        assert_eq!(mldsa65::public_key_bytes(), MLDSA_PUBLIC_KEY_SIZE);
+        assert_eq!(mldsa65::secret_key_bytes(), MLDSA_SECRET_KEY_SIZE);
+        assert_eq!(mldsa65::signature_bytes(), MLDSA_SIGNATURE_SIZE);
+        let first = MlDsaKeyPair::generate();
+        let second = MlDsaKeyPair::generate();
+        let secret = zeroize::Zeroizing::new(first.private_key_bytes());
+        assert!(MlDsaKeyPair::from_bytes(&first.public_key_bytes(), &secret).is_ok());
+        assert!(MlDsaKeyPair::from_bytes(&second.public_key_bytes(), &secret).is_err());
+    }
+
+    #[test]
+    fn test_both_signature_components_required() {
+        let keys = IssuerSigningKeys::generate();
+        let verifier = IssuerVerifyingKeys::from_bytes(
+            &keys.ed25519.public_key_bytes(),
+            &keys.mldsa.public_key_bytes(),
+        )
+        .unwrap();
+        let message = b"test hybrid verification";
+        let mut classical = keys.sign(message);
+        assert!(verifier.verify(message, &classical).is_ok());
+        classical.ed25519[0] ^= 1;
+        assert!(verifier.verify(message, &classical).is_err());
+        let mut pq = keys.sign(message);
+        pq.mldsa[0] ^= 1;
+        assert!(verifier.verify(message, &pq).is_err());
+        let mut bytes = keys.sign(message).to_bytes();
+        bytes.push(0);
+        assert!(DualSignature::from_bytes(&bytes).is_err());
     }
 
     #[test]

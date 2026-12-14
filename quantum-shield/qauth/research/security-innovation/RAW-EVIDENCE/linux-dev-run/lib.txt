@@ -1,0 +1,812 @@
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded plotters-backend v0.3.7
+  Downloaded futures-sink v0.3.34
+  Downloaded form_urlencoded v1.2.3
+  Downloaded plotters-svg v0.3.7
+  Downloaded aead v0.5.2
+  Downloaded pkg-config v0.3.34
+  Downloaded futures-core v0.3.34
+  Downloaded siphasher v1.0.5
+  Downloaded stable_deref_trait v1.2.1
+  Downloaded url v2.5.9
+  Downloaded plotters v0.3.7
+  Downloaded unicode-ident v1.0.27
+  Downloaded hex v0.4.3
+  Downloaded ghash v0.5.1
+  Downloaded polyval v0.6.2
+  Downloaded futures-channel v0.3.34
+  Downloaded futures-task v0.3.34
+  Downloaded postgres v0.19.14
+  Downloaded rustc_version v0.4.1
+  Downloaded ppv-lite86 v0.2.21
+  Downloaded serde_json v1.0.157
+  Downloaded keccak v0.1.6
+  Downloaded poly1305 v0.8.0
+  Downloaded rand_core v0.6.4
+  Downloaded idna_adapter v1.2.2
+  Downloaded toml_parser v1.1.7+spec-1.1.0
+  Downloaded http-body-util v0.1.5
+  Downloaded phf v0.13.1
+  Downloaded rand_xorshift v0.5.0
+  Downloaded scopeguard v1.2.0
+  Downloaded whoami v2.1.3
+  Downloaded zeroize v1.9.2
+  Downloaded anstyle v1.0.15
+  Downloaded quick-error v1.2.3
+  Downloaded utf_types v1.0.0
+  Downloaded writeable v0.6.4
+  Downloaded zerovec-derive v0.11.7
+  Downloaded hmac v0.13.0
+  Downloaded matchit v0.8.4
+  Downloaded pkcs8 v0.10.2
+  Downloaded getrandom v0.2.17
+  Downloaded litemap v0.8.3
+  Downloaded num-traits v0.2.19
+  Downloaded serde_urlencoded v0.7.1
+  Downloaded openssl-sys v0.9.118
+  Downloaded wnaf v0.14.1
+  Downloaded serde_bytes v0.11.19
+  Downloaded zmij v1.0.23
+  Downloaded openssl-probe v0.2.2
+  Downloaded zerofrom-derive v0.1.8
+  Downloaded autocfg v1.5.1
+  Downloaded inout v0.1.4
+  Downloaded httpdate v1.0.3
+  Downloaded icu_collections v2.4.0
+  Downloaded percent-encoding v2.3.2
+  Downloaded tower-service v0.3.3
+  Downloaded universal-hash v0.5.1
+  Downloaded paste v1.0.15
+  Downloaded spki v0.7.3
+  Downloaded criterion-plot v0.5.0
+  Downloaded itoa v1.0.19
+  Downloaded is-terminal v0.4.17
+  Downloaded yoke-derive v0.8.4
+  Downloaded hyper v1.13.1
+  Downloaded generic-array v0.14.7
+  Downloaded password-hash v0.5.0
+  Downloaded version_check v0.9.5
+  Downloaded native-tls v0.2.18
+  Downloaded openssl-macros v0.1.2
+  Downloaded utf8_iter v1.1.0
+  Downloaded tower-layer v0.3.3
+  Downloaded subtle v2.6.1
+  Downloaded sync_wrapper v1.0.3
+  Downloaded unarray v0.1.4
+  Downloaded zeroize_derive v1.5.0
+  Downloaded http-body v1.1.0
+  Downloaded mime v0.3.18
+  Downloaded opaque-debug v0.3.1
+  Downloaded same-file v1.0.6
+  Downloaded wait-timeout v0.2.1
+  Downloaded glob-match v0.2.1
+  Downloaded zerofrom v0.1.8
+  Downloaded getrandom v0.4.4
+  Downloaded oorandom v11.1.5
+  Downloaded phf_shared v0.13.1
+  Downloaded rusty-fork v0.3.1
+  Downloaded serde_path_to_error v0.1.20
+  Downloaded spki v0.8.1
+  Downloaded thiserror v1.0.69
+  Downloaded tokio-macros v2.7.2
+  Downloaded toml_datetime v1.1.3+spec-1.1.0
+  Downloaded iana-time-zone v0.1.65
+  Downloaded signature v2.2.0
+  Downloaded icu_properties_data v2.4.0
+  Downloaded lock_api v0.4.14
+  Downloaded proc-macro-crate v3.5.0
+  Downloaded rfc6979 v0.6.0
+  Downloaded walkdir v2.5.1
+  Downloaded atomic-waker v1.1.2
+  Downloaded crypto-common v0.1.7
+  Downloaded glob v0.3.4
+  Downloaded hybrid-array v0.4.16
+  Downloaded ciborium-ll v0.2.2
+  Downloaded jobserver v0.1.35
+  Downloaded md-5 v0.11.0
+  Downloaded signature v3.0.0
+  Downloaded potential_utf v0.1.6
+  Downloaded pem-rfc7468 v1.0.0
+  Downloaded ciborium-io v0.2.2
+  Downloaded cipher v0.4.4
+  Downloaded icu_locale_core v2.4.0
+  Downloaded hmac v0.12.1
+  Downloaded once_cell v1.21.4
+  Downloaded parking_lot v0.12.5
+  Downloaded pin-project-lite v0.2.19
+  Downloaded digest v0.11.3
+  Downloaded icu_properties v2.4.0
+  Downloaded icu_provider v2.4.0
+  Downloaded parking_lot_core v0.9.12
+  Downloaded argon2 v0.5.3
+  Downloaded httparse v1.10.1
+  Downloaded pqcrypto-traits v0.3.5
+  Downloaded yoke v0.8.4
+  Downloaded getrandom v0.3.4
+  Downloaded rand_chacha v0.3.1
+  Downloaded group v0.14.0
+  Downloaded hashbrown v0.17.2
+  Downloaded sha2 v0.10.9
+  Downloaded shlex v2.0.1
+  Downloaded x25519-dalek v2.0.1
+  Downloaded digest v0.10.7
+  Downloaded half v2.7.1
+  Downloaded log v0.4.35
+  Downloaded tokio-native-tls v0.3.1
+  Downloaded block-buffer v0.12.2
+  Downloaded pkcs8 v0.11.0
+  Downloaded bytes v1.12.2
+  Downloaded icu_normalizer_data v2.4.0
+  Downloaded cfg_aliases v0.2.2
+  Downloaded fnv v1.0.7
+  Downloaded tinytemplate v1.2.1
+  Downloaded blake2 v0.10.6
+  Downloaded crossbeam-epoch v0.9.21
+  Downloaded primeorder v0.14.0
+  Downloaded tinystr v0.8.5
+  Downloaded p256 v0.14.0
+  Downloaded primefield v0.14.0
+  Downloaded synstructure v0.14.0
+  Downloaded either v1.19.0
+  Downloaded signal-hook-registry v1.4.8
+  Downloaded quote v1.0.47
+  Downloaded smallvec v1.16.6
+  Downloaded cfg-if v1.0.5
+  Downloaded equivalent v1.0.3
+  Downloaded hkdf v0.12.4
+  Downloaded indexmap v2.15.0
+  Downloaded itertools v0.10.5
+  Downloaded memchr v2.8.4
+  Downloaded mio v1.2.6
+  Downloaded postgres-protocol v0.6.13
+  Downloaded rand_core v0.10.1
+  Downloaded sec1 v0.8.1
+  Downloaded semver v1.0.28
+  Downloaded stringprep v0.1.5
+  Downloaded zerotrie v0.2.5
+  Downloaded byteorder v1.5.1
+  Downloaded core_detect v1.0.0
+  Downloaded crossbeam-utils v0.8.23
+  Downloaded bit-vec v0.10.2
+  Downloaded displaydoc v0.2.7
+  Downloaded http v1.6.0
+  Downloaded zerovec v0.11.9
+  Downloaded anes v0.1.6
+  Downloaded serdect v0.4.3
+  Downloaded unicode-properties v0.1.5
+  Downloaded zerocopy-derive v0.8.66
+  Downloaded hyper-util v0.1.22
+  Downloaded chacha20 v0.9.1
+  Downloaded bitflags v2.13.2
+  Downloaded curve25519-dalek-derive v0.1.1
+  Downloaded tempfile v3.27.0
+  Downloaded pqcrypto-internals v0.2.11
+  Downloaded sha2 v0.11.3
+  Downloaded idna v1.1.0
+  Downloaded futures-util v0.3.34
+  Downloaded elliptic-curve v0.14.3
+  Downloaded vcpkg v0.2.15
+  Downloaded borsh v1.9.0
+  Downloaded bit-set v0.11.1
+  Downloaded fastrand v2.5.0
+  Downloaded winnow v1.0.5
+  Downloaded crypto-common v0.2.2
+  Downloaded ctr v0.9.2
+  Downloaded ff v0.14.0
+  Downloaded postgres-native-tls v0.5.3
+  Downloaded slab v0.4.12
+  Downloaded aes-gcm v0.10.3
+  Downloaded rayon-core v1.13.0
+  Downloaded errno v0.3.15
+  Downloaded thiserror-impl v1.0.69
+  Downloaded cc v1.14.0
+  Downloaded const-oid v0.10.3
+  Downloaded cpufeatures v0.3.2
+  Downloaded unicode-bidi v0.3.18
+  Downloaded tinyvec v1.13.3
+  Downloaded proc-macro2 v1.0.107
+  Downloaded openssl v0.10.82
+  Downloaded postgres-types v0.2.15
+  Downloaded zerocopy v0.8.66
+  Downloaded borsh-derive v1.9.0
+  Downloaded socket2 v0.6.7
+  Downloaded crossbeam-deque v0.8.8
+  Downloaded crypto-bigint v0.7.12
+  Downloaded tracing-core v0.1.37
+  Downloaded icu_normalizer v2.4.0
+  Downloaded cpufeatures v0.2.17
+  Downloaded ryu v1.0.23
+  Downloaded chacha20 v0.10.2
+  Downloaded axum-core v0.5.6
+  Downloaded serde_derive v1.0.230
+  Downloaded ctutils v0.4.9
+  Downloaded const-oid v0.9.6
+  Downloaded serde_core v1.0.230
+  Downloaded rand v0.8.8
+  Downloaded rand v0.10.5
+  Downloaded serde v1.0.230
+  Downloaded toml_edit v0.25.21+spec-1.1.0
+  Downloaded base64 v0.22.1
+  Downloaded cmov v0.5.4
+  Downloaded libc v0.2.191
+  Downloaded clap v4.6.10
+  Downloaded fallible-iterator v0.2.0
+  Downloaded clap_lex v1.1.2
+  Downloaded ed25519 v2.2.3
+  Downloaded find-msvc-tools v0.1.18
+  Downloaded base64ct v1.8.3
+  Downloaded der v0.7.10
+  Downloaded dunce v1.0.5
+  Downloaded base16ct v1.0.0
+  Downloaded tokio-postgres v0.7.19
+  Downloaded typenum v1.20.1
+  Downloaded base64 v0.23.1
+  Downloaded ciborium v0.2.2
+  Downloaded ecdsa v0.17.1
+  Downloaded unicode-normalization v0.1.26
+  Downloaded async-trait v0.1.92
+  Downloaded tower v0.5.3
+  Downloaded aes v0.8.4
+  Downloaded cpubits v0.1.1
+  Downloaded block-buffer v0.10.4
+  Downloaded foreign-types v0.3.2
+  Downloaded tokio-util v0.7.20
+  Downloaded criterion v0.5.1
+  Downloaded regex v1.13.2
+  Downloaded foreign-types-shared v0.1.1
+  Downloaded der v0.8.3
+  Downloaded ed25519-dalek v2.2.0
+  Downloaded rayon v1.12.0
+  Downloaded cast v0.3.0
+  Downloaded proptest v1.12.0
+  Downloaded chacha20poly1305 v0.10.1
+  Downloaded aho-corasick v1.1.5
+  Downloaded linux-raw-sys v0.12.1
+  Downloaded clap_builder v4.6.10
+  Downloaded axum v0.8.9
+  Downloaded curve25519-dalek v4.1.3
+  Downloaded syn v3.0.10
+  Downloaded regex-syntax v0.8.12
+  Downloaded syn v2.0.119
+  Downloaded rustix v1.1.6
+  Downloaded chrono v0.4.46
+  Downloaded tracing v0.1.44
+  Downloaded regex-automata v0.4.19
+  Downloaded sha3 v0.10.9
+  Downloaded tokio v1.54.2
+  Downloaded pqcrypto-dilithium v0.5.0
+  Downloaded pqcrypto-mlkem v0.1.1
+  Downloaded pqcrypto-mldsa v0.1.2
+  Downloaded pqcrypto-sphincsplus v0.7.2
+   Compiling libc v0.2.191
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cfg-if v1.0.5
+   Compiling typenum v1.20.1
+   Compiling subtle v2.6.1
+   Compiling version_check v0.9.5
+   Compiling rand_core v0.10.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling getrandom v0.4.4
+   Compiling generic-array v0.14.7
+   Compiling cmov v0.5.4
+   Compiling const-oid v0.10.3
+   Compiling bytes v1.12.2
+   Compiling autocfg v1.5.1
+   Compiling pin-project-lite v0.2.19
+   Compiling glob v0.3.4
+   Compiling ctutils v0.4.9
+   Compiling stable_deref_trait v1.2.1
+   Compiling cpufeatures v0.2.17
+   Compiling serde_core v1.0.230
+   Compiling futures-core v0.3.34
+   Compiling num-traits v0.2.19
+   Compiling base64ct v1.8.3
+   Compiling itoa v1.0.19
+   Compiling memchr v2.8.4
+   Compiling dunce v1.0.5
+   Compiling smallvec v1.16.6
+   Compiling cpufeatures v0.3.2
+   Compiling syn v2.0.119
+   Compiling syn v3.0.10
+   Compiling block-buffer v0.10.4
+   Compiling zerocopy v0.8.66
+   Compiling getrandom v0.2.17
+   Compiling jobserver v0.1.35
+   Compiling rand_core v0.6.4
+   Compiling errno v0.3.15
+   Compiling socket2 v0.6.7
+   Compiling mio v1.2.6
+   Compiling cc v1.14.0
+   Compiling crypto-common v0.1.7
+   Compiling signal-hook-registry v1.4.8
+   Compiling digest v0.10.7
+   Compiling pkg-config v0.3.34
+   Compiling log v0.4.35
+   Compiling vcpkg v0.2.15
+   Compiling pem-rfc7468 v1.0.0
+   Compiling cpubits v0.1.1
+   Compiling getrandom v0.3.4
+   Compiling futures-sink v0.3.34
+   Compiling serde v1.0.230
+   Compiling bitflags v2.13.2
+   Compiling inout v0.1.4
+   Compiling chacha20 v0.10.2
+   Compiling ff v0.14.0
+   Compiling tinyvec v1.13.3
+   Compiling percent-encoding v2.3.2
+   Compiling crossbeam-utils v0.8.23
+   Compiling semver v1.0.28
+   Compiling litemap v0.8.3
+   Compiling writeable v0.6.4
+   Compiling utf_types v1.0.0
+   Compiling unicode-normalization v0.1.26
+   Compiling rustc_version v0.4.1
+   Compiling rand v0.10.5
+   Compiling utf8_iter v1.1.0
+   Compiling universal-hash v0.5.1
+   Compiling http v1.6.0
+   Compiling futures-task v0.3.34
+   Compiling crossbeam-epoch v0.9.21
+   Compiling zmij v1.0.23
+   Compiling slab v0.4.12
+   Compiling icu_properties_data v2.4.0
+   Compiling pqcrypto-internals v0.2.11
+   Compiling openssl-sys v0.9.118
+   Compiling opaque-debug v0.3.1
+   Compiling icu_normalizer_data v2.4.0
+   Compiling parking_lot_core v0.9.12
+   Compiling unicode-properties v0.1.5
+   Compiling unicode-bidi v0.3.18
+   Compiling futures-util v0.3.34
+   Compiling curve25519-dalek v4.1.3
+   Compiling stringprep v0.1.5
+   Compiling http-body v1.1.0
+   Compiling group v0.14.0
+   Compiling siphasher v1.0.5
+   Compiling openssl v0.10.82
+   Compiling fallible-iterator v0.2.0
+   Compiling pqcrypto-traits v0.3.5
+   Compiling httparse v1.10.1
+   Compiling byteorder v1.5.1
+   Compiling base64 v0.23.1
+   Compiling synstructure v0.14.0
+   Compiling scopeguard v1.2.0
+   Compiling base16ct v1.0.0
+   Compiling crossbeam-deque v0.8.8
+   Compiling serde_json v1.0.157
+   Compiling rustix v1.1.6
+   Compiling foreign-types-shared v0.1.1
+   Compiling foreign-types v0.3.2
+   Compiling lock_api v0.4.14
+   Compiling phf_shared v0.13.1
+   Compiling zeroize_derive v1.5.0
+   Compiling zerocopy-derive v0.8.66
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling once_cell v1.21.4
+   Compiling native-tls v0.2.18
+   Compiling regex-syntax v0.8.12
+   Compiling zeroize v1.9.2
+   Compiling tracing-core v0.1.37
+   Compiling either v1.19.0
+   Compiling linux-raw-sys v0.12.1
+   Compiling zerofrom-derive v0.1.8
+   Compiling hybrid-array v0.4.16
+   Compiling yoke-derive v0.8.4
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.2
+   Compiling tokio-macros v2.7.2
+   Compiling zerofrom v0.1.8
+   Compiling crypto-bigint v0.7.12
+   Compiling der v0.8.3
+   Compiling yoke v0.8.4
+   Compiling digest v0.11.3
+   Compiling serde_derive v1.0.230
+   Compiling zerovec v0.11.9
+   Compiling hmac v0.13.0
+   Compiling tokio v1.54.2
+   Compiling sha2 v0.11.3
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling icu_locale_core v2.4.0
+   Compiling zerotrie v0.2.5
+   Compiling cipher v0.4.4
+   Compiling spki v0.8.1
+   Compiling icu_collections v2.4.0
+   Compiling md-5 v0.11.0
+   Compiling postgres-protocol v0.6.13
+   Compiling pkcs8 v0.11.0
+   Compiling sec1 v0.8.1
+   Compiling openssl-macros v0.1.2
+   Compiling icu_provider v2.4.0
+   Compiling rayon-core v1.13.0
+   Compiling tower-service v0.3.3
+   Compiling elliptic-curve v0.14.3
+   Compiling primefield v0.14.0
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling postgres-types v0.2.15
+   Compiling tracing v0.1.44
+   Compiling async-trait v0.1.92
+   Compiling parking_lot v0.12.5
+   Compiling phf v0.13.1
+   Compiling polyval v0.6.2
+   Compiling pqcrypto-sphincsplus v0.7.2
+   Compiling pqcrypto-dilithium v0.5.0
+   Compiling half v2.7.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling pqcrypto-mlkem v0.1.1
+   Compiling form_urlencoded v1.2.3
+   Compiling futures-channel v0.3.34
+   Compiling aead v0.5.2
+   Compiling whoami v2.1.3
+   Compiling aho-corasick v1.1.5
+   Compiling openssl-probe v0.2.2
+   Compiling fastrand v2.5.0
+   Compiling ciborium-io v0.2.2
+   Compiling paste v1.0.15
+   Compiling plotters-backend v0.3.7
+   Compiling anstyle v1.0.15
+   Compiling httpdate v1.0.3
+   Compiling tokio-util v0.7.20
+   Compiling clap_lex v1.1.2
+   Compiling atomic-waker v1.1.2
+   Compiling thiserror v1.0.69
+   Compiling sync_wrapper v1.0.3
+   Compiling tower-layer v0.3.3
+   Compiling clap_builder v4.6.10
+   Compiling hyper v1.13.1
+   Compiling plotters-svg v0.3.7
+   Compiling tokio-postgres v0.7.19
+   Compiling tempfile v3.27.0
+   Compiling ciborium-ll v0.2.2
+   Compiling regex-automata v0.4.19
+   Compiling rand_chacha v0.3.1
+   Compiling ghash v0.5.1
+   Compiling idna_adapter v1.2.2
+   Compiling wnaf v0.14.1
+   Compiling rfc6979 v0.6.0
+   Compiling aes v0.8.4
+   Compiling chacha20 v0.9.1
+   Compiling ctr v0.9.2
+   Compiling signature v3.0.0
+   Compiling itertools v0.10.5
+   Compiling thiserror-impl v1.0.69
+   Compiling http-body-util v0.1.5
+   Compiling poly1305 v0.8.0
+   Compiling pqcrypto-mldsa v0.1.2
+   Compiling hmac v0.12.1
+   Compiling blake2 v0.10.6
+   Compiling password-hash v0.5.0
+   Compiling wait-timeout v0.2.1
+   Compiling same-file v1.0.6
+   Compiling bit-vec v0.10.2
+   Compiling signature v2.2.0
+   Compiling keccak v0.1.6
+   Compiling fnv v1.0.7
+   Compiling ryu v1.0.23
+   Compiling quick-error v1.2.3
+   Compiling cast v0.3.0
+   Compiling mime v0.3.18
+   Compiling serde_urlencoded v0.7.1
+   Compiling rusty-fork v0.3.1
+   Compiling criterion-plot v0.5.0
+   Compiling axum-core v0.5.6
+   Compiling sha3 v0.10.9
+   Compiling bit-set v0.11.1
+   Compiling ed25519 v2.2.3
+   Compiling argon2 v0.5.3
+   Compiling walkdir v2.5.1
+   Compiling hkdf v0.12.4
+   Compiling chacha20poly1305 v0.10.1
+   Compiling regex v1.13.2
+   Compiling ecdsa v0.17.1
+   Compiling aes-gcm v0.10.3
+   Compiling clap v4.6.10
+   Compiling rayon v1.12.0
+   Compiling primeorder v0.14.0
+   Compiling idna v1.1.0
+   Compiling rand v0.8.8
+   Compiling hyper-util v0.1.22
+   Compiling ciborium v0.2.2
+   Compiling tokio-native-tls v0.3.1
+   Compiling plotters v0.3.7
+   Compiling tower v0.5.3
+   Compiling tinytemplate v1.2.1
+   Compiling x25519-dalek v2.0.1
+   Compiling serde_path_to_error v0.1.20
+   Compiling sha2 v0.10.9
+   Compiling is-terminal v0.4.17
+   Compiling rand_xorshift v0.5.0
+   Compiling oorandom v11.1.5
+   Compiling core_detect v1.0.0
+   Compiling unarray v0.1.4
+   Compiling anes v0.1.6
+   Compiling iana-time-zone v0.1.65
+   Compiling matchit v0.8.4
+   Compiling proptest v1.12.0
+   Compiling criterion v0.5.1
+   Compiling chrono v0.4.46
+   Compiling axum v0.8.9
+   Compiling ed25519-dalek v2.2.0
+   Compiling postgres-native-tls v0.5.3
+   Compiling url v2.5.9
+   Compiling p256 v0.14.0
+   Compiling postgres v0.19.14
+   Compiling serde_bytes v0.11.19
+   Compiling base64 v0.22.1
+   Compiling glob-match v0.2.1
+   Compiling hex v0.4.3
+   Compiling quantum-shield v0.1.0 (~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust)
+warning: unused import: `self`
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/hybrid.rs:14:5
+   |
+14 |     self, read_length_prefixed, write_length_prefixed, Deserialize, Header, ObjectType, Serialize,
+   |     ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `self`
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/ml_kem.rs:14:31
+   |
+14 | use crate::utils::serialize::{self, Deserialize, Serialize};
+   |                               ^^^^
+
+warning: unused imports: `ObjectType` and `self`
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/x25519.rs:13:31
+   |
+13 | use crate::utils::serialize::{self, Deserialize, ObjectType, Serialize};
+   |                               ^^^^               ^^^^^^^^^^
+
+warning: unused import: `Zeroize`
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/protocol/handshake.rs:28:15
+   |
+28 | use zeroize::{Zeroize, ZeroizeOnDrop};
+   |               ^^^^^^^
+
+warning: unused imports: `QShieldKDF` and `SessionKeys`
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/protocol/handshake.rs:31:18
+   |
+31 | use crate::kdf::{QShieldKDF, SessionKeys};
+   |                  ^^^^^^^^^^  ^^^^^^^^^^^
+
+warning: unused imports: `read_u64` and `write_u64`
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/protocol/message.rs:15:27
+   |
+15 |     read_length_prefixed, read_u64, write_length_prefixed, write_u64,
+   |                           ^^^^^^^^                         ^^^^^^^^^
+
+warning: unused import: `Zeroize`
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/symmetric/aes_gcm.rs:12:15
+   |
+12 | use zeroize::{Zeroize, ZeroizeOnDrop};
+   |               ^^^^^^^
+
+warning: unused import: `Zeroize`
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/symmetric/chacha.rs:12:15
+   |
+12 | use zeroize::{Zeroize, ZeroizeOnDrop};
+   |               ^^^^^^^
+
+warning: unused import: `SignedMessage`
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/sign/ml_dsa.rs:10:51
+   |
+10 | use pqcrypto_traits::sign::{PublicKey, SecretKey, SignedMessage, DetachedSignature};
+   |                                                   ^^^^^^^^^^^^^
+
+warning: unused variable: `context`
+   --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kdf/qshield_kdf.rs:302:9
+    |
+302 |         context: &[u8],
+    |         ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_context`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `inner` is never used
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/ml_kem.rs:53:19
+   |
+34 | impl MlKemPublicKey {
+   | ------------------- method in this implementation
+...
+53 |     pub(crate) fn inner(&self) -> &mlkem768::PublicKey {
+   |                   ^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `inner` is never used
+   --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/ml_kem.rs:100:19
+    |
+ 81 | impl MlKemSecretKey {
+    | ------------------- method in this implementation
+...
+100 |     pub(crate) fn inner(&self) -> &mlkem768::SecretKey {
+    |                   ^^^^^
+
+warning: associated function `from_bytes` is never used
+   --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/ml_kem.rs:120:12
+    |
+118 | impl MlKemSharedSecret {
+    | ---------------------- associated function in this implementation
+119 |     /// Create from raw bytes
+120 |     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+    |            ^^^^^^^^^^
+
+warning: method `inner` is never used
+   --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/ml_kem.rs:162:19
+    |
+143 | impl MlKemCiphertext {
+    | -------------------- method in this implementation
+...
+162 |     pub(crate) fn inner(&self) -> &mlkem768::Ciphertext {
+    |                   ^^^^^
+
+warning: method `inner` is never used
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/x25519.rs:50:19
+   |
+30 | impl X25519PublicKey {
+   | -------------------- method in this implementation
+...
+50 |     pub(crate) fn inner(&self) -> &PublicKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+   --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/x25519.rs:116:19
+    |
+ 78 | impl X25519SecretKey {
+    | -------------------- method in this implementation
+...
+116 |     pub(crate) fn inner(&self) -> &StaticSecret {
+    |                   ^^^^^
+
+warning: method `inner` is never used
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/sign/ml_dsa.rs:50:19
+   |
+31 | impl MlDsaPublicKey {
+   | ------------------- method in this implementation
+...
+50 |     pub(crate) fn inner(&self) -> &dilithium3::PublicKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/sign/ml_dsa.rs:97:19
+   |
+78 | impl MlDsaSecretKey {
+   | ------------------- method in this implementation
+...
+97 |     pub(crate) fn inner(&self) -> &dilithium3::SecretKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+   --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/sign/ml_dsa.rs:133:19
+    |
+114 | impl MlDsaSignature {
+    | ------------------- method in this implementation
+...
+133 |     pub(crate) fn inner(&self) -> &dilithium3::DetachedSignature {
+    |                   ^^^^^
+
+warning: method `inner` is never used
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/sign/slh_dsa.rs:50:19
+   |
+31 | impl SlhDsaPublicKey {
+   | -------------------- method in this implementation
+...
+50 |     pub(crate) fn inner(&self) -> &sphincs::PublicKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/sign/slh_dsa.rs:97:19
+   |
+78 | impl SlhDsaSecretKey {
+   | -------------------- method in this implementation
+...
+97 |     pub(crate) fn inner(&self) -> &sphincs::SecretKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+   --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/sign/slh_dsa.rs:133:19
+    |
+114 | impl SlhDsaSignature {
+    | -------------------- method in this implementation
+...
+133 |     pub(crate) fn inner(&self) -> &sphincs::DetachedSignature {
+    |                   ^^^^^
+
+warning: missing documentation for a struct field
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/hybrid.rs:83:5
+   |
+83 |     pub x25519: X25519SecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/lib.rs:41:9
+   |
+41 | #![warn(missing_docs, rust_2018_idioms)]
+   |         ^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/kem/hybrid.rs:85:5
+   |
+85 |     pub ml_kem: MlKemSecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/sign/dual.rs:93:5
+   |
+93 |     pub ml_dsa: MlDsaSecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/rust/src/sign/dual.rs:95:5
+   |
+95 |     pub slh_dsa: SlhDsaSecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `quantum-shield` (lib) generated 26 warnings (run `cargo fix --lib -p quantum-shield` to apply 9 suggestions)
+   Compiling quantum-qauth v0.1.0 (~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/qauth/rust)
+    Finished `test` profile [unoptimized] target(s) in 18.68s
+     Running unittests src/lib.rs (~/qauth-research-r2/cache/target-d4ea481/debug/build/quantum-qauth/7fb701ca00b7f61f/out/qauth-7fb701ca00b7f61f)
+
+running 54 tests
+test authorization::tests::pkce_rfc7636_vector_and_strict_syntax ... ok
+test authorization::sessions::tests::secret_domains_and_operation_binding ... ok
+test authorization::enrollment::tests::enrollment_rejects_invalid_inputs ... ok
+test authorization::tests::reject_invalid_https_registration ... ok
+test client_identity::tests::seal_open_binds_profile_and_key ... ok
+test client_identity::tests::load_or_create_persists_and_refuses_unsafe_files ... ok
+test authorization::enrollment::tests::enrollment_and_code_exchange_proofs_do_not_cross_verify ... ok
+test crypto::tests::test_encryption_decryption ... ok
+test crypto::tests::test_encryption_with_wrong_aad_fails ... ok
+test crypto::tests::test_key_id_computation ... ok
+test crypto::tests::test_mldsa_sign_verify ... ok
+test http_support::tests::observer_labels_and_renders_without_unbounded_labels ... ok
+test http_support::tests::rate_limiter_allows_burst_then_refills ... ok
+test crypto::tests::test_mldsa65_provider_dimensions_and_import ... ok
+test http_support::tests::rate_limiter_tolerates_clock_reordering ... ok
+test keyfile::tests::decode_exact_rejects_noncanonical_and_wrong_length ... ok
+test keyfile::tests::private_files_must_be_owner_only ... ok
+test crypto::tests::test_dual_signature ... ok
+test keystore::tests::rotation_overlap_and_compromise ... ok
+test keystore::tests::windows_enforce_minimum_overlap_and_no_backdating ... ok
+test policy::hardened_policy_tests::exact_prefixes_and_invalid_prefixes ... ok
+test policy::hardened_policy_tests::explicit_denial_overrides_priority ... ok
+test policy::tests::publication_validator_accepts_supported_policies ... ok
+test policy::tests::publication_validator_refuses_unsupported_or_ambiguous_policies ... ok
+test policy::tests::test_allow_read_projects ... ok
+test policy::tests::test_allow_write_specific_project ... ok
+test policy::tests::test_custom_condition ... ok
+test policy::tests::test_deny_admin_access ... ok
+test policy::tests::test_deny_unmatched ... ok
+test policy::tests::test_mfa_condition ... ok
+test policy::tests::test_policy_loading ... ok
+test policy::tests::test_time_condition ... ok
+test crypto::tests::test_ed25519_sign_verify ... ok
+test policy_store::tests::refreshes_and_fails_closed_after_max_staleness ... ok
+test policy_store::tests::refuses_tampered_and_invalid_documents ... ok
+test keystore::tests::duplicate_key_ids_refused ... ok
+test authorization::identity::tests::identity_signature_is_pinned ... ok
+test request::tests::token_reference_encoding_is_canonical ... ok
+test crypto::tests::test_both_signature_components_required ... ok
+test keystore::tests::seal_open_round_trip_and_tamper_detection ... ok
+test authorization::tests::exchange_proof_binds_registered_context ... ok
+test token::tests::test_expired_token_fails ... ok
+test token::tests::test_hardened_envelope_rejects_legacy_and_invalid_lengths ... ok
+test token::tests::test_oversized_claim_is_rejected ... ok
+test token::tests::test_full_validation ... ok
+test token::tests::test_token_creation_and_validation ... ok
+test authorization::enrollment::tests::enrollment_proof_binds_scope_application_and_key ... ok
+test token::tests::test_access_validator_rejects_other_token_types ... ok
+test token::tests::test_token_serialization ... ok
+test token::tests::test_wrong_audience_fails ... ok
+test request::tests::verification_caches_are_bounded ... ok
+test request::tests::compact_reference_requires_a_prior_full_success_and_keeps_every_live_check ... ok
+test request::tests::hybrid_gate_requires_binding_policy_and_fresh_proof ... ok
+test token::tests::test_binding_is_authenticated_by_signatures_and_aead ... ok
+
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
+
