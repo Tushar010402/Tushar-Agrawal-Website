@@ -11,9 +11,11 @@ use crate::crypto::{
 };
 use crate::error::{QAuthError, Result};
 use crate::policy::{Effect, EvaluationContext, PolicyEngine};
-use crate::token::{QToken, QTokenPayload, QTokenValidator};
+use crate::token::{ProofBinding, QToken, QTokenPayload, QTokenValidator};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::Utc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 const PROOF_DOMAIN: &[u8] = b"QAuth/hybrid-request/v3\0";
 const PROOF_VERSION: u8 = 3;
@@ -43,7 +45,7 @@ fn transcript(
     timestamp: u64,
     nonce: &[u8; 16],
     client_id: &[u8; 32],
-    token: &str,
+    token_digest: &[u8; 32],
     request: &RequestInput<'_>,
 ) -> Result<Vec<u8>> {
     if request.method.is_empty()
@@ -74,7 +76,7 @@ fn transcript(
     bytes.extend_from_slice(request.target.as_bytes());
     bytes.push(u8::from(request.body.is_some()));
     bytes.extend_from_slice(&sha256(request.body.unwrap_or_default()));
-    bytes.extend_from_slice(&sha256(token.as_bytes()));
+    bytes.extend_from_slice(token_digest);
     Ok(bytes)
 }
 
@@ -96,7 +98,13 @@ impl HybridRequestProof {
     ) -> Result<Self> {
         let timestamp = now_ms()?;
         let nonce = rand::random();
-        let message = transcript(timestamp, &nonce, &client.key_id(), token, request)?;
+        let message = transcript(
+            timestamp,
+            &nonce,
+            &client.key_id(),
+            &token_reference(token),
+            request,
+        )?;
         let signature = client.sign(&message);
         if signature.to_bytes().len() != DUAL_SIGNATURE_SIZE {
             return Err(QAuthError::CryptoError);
@@ -153,10 +161,24 @@ impl HybridRequestProof {
         self.nonce
     }
 
+    /// Used by the purpose-bound proofs (code exchange, sessions, enrollment).
+    #[cfg_attr(not(feature = "postgres-state"), allow(dead_code))]
     pub(crate) fn verify(
         &self,
         client: &IssuerVerifyingKeys,
-        token: &str,
+        token_digest: &[u8; 32],
+        request: &RequestInput<'_>,
+    ) -> Result<u64> {
+        self.verify_for(client, &client.key_id(), token_digest, request)
+    }
+
+    /// As verify, with the caller-computed key ID of `client` (the gate
+    /// derives it once per request; it is a hash over both public keys).
+    fn verify_for(
+        &self,
+        client: &IssuerVerifyingKeys,
+        client_id: &[u8; 32],
+        token_digest: &[u8; 32],
         request: &RequestInput<'_>,
     ) -> Result<u64> {
         if now_ms()?.abs_diff(self.timestamp) > PROOF_MAX_AGE_MS {
@@ -165,8 +187,8 @@ impl HybridRequestProof {
         let message = transcript(
             self.timestamp,
             &self.nonce,
-            &client.key_id(),
-            token,
+            client_id,
+            token_digest,
             request,
         )?;
         client
@@ -175,6 +197,165 @@ impl HybridRequestProof {
         self.timestamp
             .checked_add(PROOF_MAX_AGE_MS)
             .ok_or(QAuthError::InvalidProof)
+    }
+}
+
+/// Length of an encoded token reference (unpadded base64url of SHA-256).
+pub const TOKEN_REFERENCE_ENCODED_LEN: usize = 43;
+
+/// Reference to an exact encoded access token: SHA-256 of its encoded form.
+/// The request proof transcript already commits to this digest, so a proof is
+/// valid for a full and a referenced presentation of the same token alike.
+pub fn token_reference(encoded_token: &str) -> [u8; 32] {
+    sha256(encoded_token.as_bytes())
+}
+
+/// Encode a token reference (or a client key ID) as unpadded base64url.
+pub fn encode_reference(reference: &[u8; 32]) -> String {
+    URL_SAFE_NO_PAD.encode(reference)
+}
+
+/// Decode a canonical 43-character base64url reference.
+pub fn decode_reference(encoded: &str) -> Result<[u8; 32]> {
+    if encoded.len() != TOKEN_REFERENCE_ENCODED_LEN {
+        return Err(QAuthError::InvalidProof);
+    }
+    let bytes = URL_SAFE_NO_PAD
+        .decode(encoded)
+        .map_err(|_| QAuthError::InvalidProof)?;
+    let reference: [u8; 32] = bytes.try_into().map_err(|_| QAuthError::InvalidProof)?;
+    if encode_reference(&reference) != encoded {
+        return Err(QAuthError::InvalidProof);
+    }
+    Ok(reference)
+}
+
+/// How the access token arrives on a resource request (experimental compact
+/// presentation; see spec/EXPERIMENTAL-COMPACT-PRESENTATION.md).
+pub enum TokenPresentation<'a> {
+    /// The complete encoded token.
+    Full(&'a str),
+    /// SHA-256 of an exact encoded token this verifier has already fully
+    /// verified. Unknown references are refused with PresentationRequired.
+    Reference(&'a [u8; 32]),
+}
+
+#[derive(Clone)]
+struct CachedToken {
+    context: [u8; 32],
+    issuer_key_id: [u8; 32],
+    payload: Arc<QTokenPayload>,
+    binding: ProofBinding,
+}
+
+/// Bounded per-process cache of immutable token verification results:
+/// signatures, decryption and claim structure, keyed by the exact token digest
+/// and the validator fingerprint. It never caches authorization outcomes:
+/// time, binding, request proof, policy, revocation and replay are evaluated
+/// on every request. Entries are inserted only after a fully successful
+/// authorization. When full, expired entries are dropped; if still full, new
+/// results are simply not cached (the client keeps presenting full tokens).
+pub struct TokenVerificationCache {
+    entries: Mutex<HashMap<[u8; 32], CachedToken>>,
+    capacity: usize,
+}
+
+impl TokenVerificationCache {
+    /// Create a cache holding at most `capacity` verified tokens.
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            entries: Mutex::new(HashMap::new()),
+            capacity,
+        }
+    }
+
+    /// Issuer signing key ID of a cached token, so the caller can select (and
+    /// confirm the continued validity of) the key set before authorizing.
+    pub fn issuer_key_id(&self, reference: &[u8; 32]) -> Option<[u8; 32]> {
+        self.entries
+            .lock()
+            .ok()?
+            .get(reference)
+            .map(|e| e.issuer_key_id)
+    }
+
+    /// Number of cached verification results.
+    pub fn len(&self) -> usize {
+        self.entries.lock().map(|e| e.len()).unwrap_or(0)
+    }
+
+    /// True when nothing is cached.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Drop every cached result (for example after an issuer key change).
+    pub fn clear(&self) {
+        if let Ok(mut e) = self.entries.lock() {
+            e.clear();
+        }
+    }
+
+    fn get(&self, reference: &[u8; 32], context: &[u8; 32]) -> Option<CachedToken> {
+        let entries = self.entries.lock().ok()?;
+        let entry = entries.get(reference)?;
+        constant_time_eq(&entry.context, context).then(|| entry.clone())
+    }
+
+    fn insert(&self, reference: [u8; 32], entry: CachedToken) {
+        let Ok(mut entries) = self.entries.lock() else {
+            return;
+        };
+        if entries.len() >= self.capacity && !entries.contains_key(&reference) {
+            let now = Utc::now().timestamp();
+            entries.retain(|_, e| e.payload.exp > now);
+            if entries.len() >= self.capacity {
+                return;
+            }
+        }
+        entries.insert(reference, entry);
+    }
+}
+
+/// Bounded per-process cache of client hybrid public keys by key ID. The key
+/// ID is SHA-256 over both public keys (domain separated), so a cached entry
+/// is exactly the key set the ID commits to; tokens bind the key ID.
+pub struct ClientKeyCache {
+    entries: Mutex<HashMap<[u8; 32], IssuerVerifyingKeys>>,
+    capacity: usize,
+}
+
+impl ClientKeyCache {
+    /// Create a cache holding at most `capacity` client key sets.
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            entries: Mutex::new(HashMap::new()),
+            capacity,
+        }
+    }
+
+    /// Look up a key set by its hybrid key ID.
+    pub fn get(&self, key_id: &[u8; 32]) -> Option<IssuerVerifyingKeys> {
+        self.entries.lock().ok()?.get(key_id).cloned()
+    }
+
+    /// Remember a key set (call only after it authorized a request).
+    pub fn insert(&self, keys: &IssuerVerifyingKeys) {
+        if let Ok(mut entries) = self.entries.lock() {
+            if entries.len() < self.capacity || entries.contains_key(&keys.key_id()) {
+                entries.insert(keys.key_id(), keys.clone());
+            }
+        }
+    }
+
+    /// Number of cached key sets.
+    pub fn len(&self) -> usize {
+        self.entries.lock().map(|e| e.len()).unwrap_or(0)
+    }
+
+    /// True when nothing is cached.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 }
 
@@ -243,6 +424,7 @@ pub struct RequestValidator<'a> {
     policies: &'a PolicyEngine,
     state: &'a dyn RequestSecurityState,
     tenant: &'a str,
+    cache: Option<&'a TokenVerificationCache>,
 }
 
 impl<'a> RequestValidator<'a> {
@@ -261,7 +443,15 @@ impl<'a> RequestValidator<'a> {
             policies,
             state,
             tenant,
+            cache: None,
         })
+    }
+
+    /// Enable the experimental compact presentation: successful full
+    /// verifications are cached and references to them are accepted.
+    pub fn with_cache(mut self, cache: &'a TokenVerificationCache) -> Self {
+        self.cache = Some(cache);
+        self
     }
 
     /// Validate a resource request. Policy action/resource/environment and
@@ -276,11 +466,59 @@ impl<'a> RequestValidator<'a> {
         client: &IssuerVerifyingKeys,
         request: &RequestInput<'_>,
         bindings: TrustedBindings<'_>,
+        context: EvaluationContext,
+    ) -> Result<AuthorizedRequest> {
+        self.authorize_presented(
+            TokenPresentation::Full(encoded_token),
+            encoded_proof,
+            client,
+            request,
+            bindings,
+            context,
+        )
+    }
+
+    /// Validate a resource request whose token is presented in full or by
+    /// reference. A reference reuses only the cached immutable verification
+    /// (signatures, decryption, claim structure) of the identical token under
+    /// the identical validator fingerprint; every other check runs as for a
+    /// full presentation.
+    pub fn authorize_presented(
+        &self,
+        presentation: TokenPresentation<'_>,
+        encoded_proof: &str,
+        client: &IssuerVerifyingKeys,
+        request: &RequestInput<'_>,
+        bindings: TrustedBindings<'_>,
         mut context: EvaluationContext,
     ) -> Result<AuthorizedRequest> {
-        let token = QToken::decode(encoded_token)?;
-        let validated = self.tokens.validate(&token)?;
-        let payload = validated.payload;
+        let (reference, verified) = match presentation {
+            TokenPresentation::Full(encoded_token) => {
+                let token = QToken::decode(encoded_token)?;
+                let validated = self.tokens.validate(&token)?;
+                (
+                    token_reference(encoded_token),
+                    CachedToken {
+                        context: self.tokens.context_id(),
+                        issuer_key_id: validated.header.key_id,
+                        payload: Arc::new(validated.payload),
+                        binding: validated.binding,
+                    },
+                )
+            },
+            TokenPresentation::Reference(reference) => {
+                let cache = self
+                    .cache
+                    .ok_or(QAuthError::PresentationRequired("token"))?;
+                let cached = cache
+                    .get(reference, &self.tokens.context_id())
+                    .ok_or(QAuthError::PresentationRequired("token"))?;
+                self.tokens.check_times(&cached.payload)?;
+                (*reference, cached)
+            },
+        };
+        let payload: &QTokenPayload = &verified.payload;
+        let binding = &verified.binding;
         if payload.cst.get("tenant").and_then(|v| v.as_str()) != Some(self.tenant) {
             return Err(QAuthError::InvalidProof);
         }
@@ -295,18 +533,18 @@ impl<'a> RequestValidator<'a> {
             })
             .ok_or(QAuthError::InvalidProof)?;
         let client_id = client.key_id();
-        if token.binding.device_key != [0u8; 32] && bindings.device_key.is_none() {
+        if binding.device_key != [0u8; 32] && bindings.device_key.is_none() {
             return Err(QAuthError::InvalidProof);
         }
-        token.verify_binding(&client_id, bindings.device_key)?;
-        if token.binding.ip_hash != [0u8; 32] {
+        binding.verify(&client_id, bindings.device_key)?;
+        if binding.ip_hash != [0u8; 32] {
             let observed = bindings.ip_hash.ok_or(QAuthError::InvalidProof)?;
-            if !constant_time_eq(&token.binding.ip_hash, observed) {
+            if !constant_time_eq(&binding.ip_hash, observed) {
                 return Err(QAuthError::InvalidProof);
             }
         }
         let proof = HybridRequestProof::decode(encoded_proof)?;
-        let expires = proof.verify(client, encoded_token, request)?;
+        let expires = proof.verify_for(client, &client_id, &reference, request)?;
 
         context.subject = Default::default();
         context.subject.id =
@@ -368,7 +606,12 @@ impl<'a> RequestValidator<'a> {
         {
             return Err(QAuthError::InvalidProof);
         }
-        Ok(AuthorizedRequest { claims: payload })
+        if let Some(cache) = self.cache {
+            cache.insert(reference, verified.clone());
+        }
+        Ok(AuthorizedRequest {
+            claims: payload.clone(),
+        })
     }
 }
 
@@ -519,5 +762,248 @@ mod tests {
                 context
             )
             .is_err());
+    }
+
+    struct Fixture {
+        issuer: IssuerSigningKeys,
+        client: IssuerSigningKeys,
+        enc: [u8; 32],
+        policies: PolicyEngine,
+    }
+
+    fn fixture() -> Fixture {
+        let mut policies = PolicyEngine::new();
+        policies
+            .load_policy_json(
+                r#"{"id":"urn:qauth:policy:test","version":"1","issuer":"https://auth.example.com",
+                "rules":[{"effect":"allow","resources":["payments"],"actions":["pay"]}]}"#,
+            )
+            .unwrap();
+        Fixture {
+            issuer: IssuerSigningKeys::generate(),
+            client: IssuerSigningKeys::generate(),
+            enc: EncryptionKey::generate().to_bytes(),
+            policies,
+        }
+    }
+
+    fn token_for(f: &Fixture) -> String {
+        QTokenBuilder::access_token()
+            .subject(b"user-123".to_vec())
+            .issuer("https://auth.example.com")
+            .audience("https://api.example.com")
+            .policy_ref("urn:qauth:policy:test")
+            .claim("tenant", serde_json::json!("tenant-a"))
+            .claim(
+                "grant",
+                serde_json::json!("0123456789abcdef0123456789abcdef"),
+            )
+            .hybrid_client(&public(&f.client))
+            .build(&f.issuer, &EncryptionKey::from_bytes(f.enc))
+            .unwrap()
+            .encode()
+    }
+
+    fn validator(f: &Fixture, audience: &str) -> QTokenValidator {
+        QTokenValidator::new(
+            public(&f.issuer),
+            EncryptionKey::from_bytes(f.enc),
+            "https://auth.example.com".into(),
+            audience.into(),
+        )
+    }
+
+    fn pay_context() -> EvaluationContext {
+        let mut context = EvaluationContext::default();
+        context.resource.path = "payments".into();
+        context.request.action = "pay".into();
+        context
+    }
+
+    const BODY: &[u8] = br#"{"amount_minor":1250,"currency":"EUR","recipient":"acct-7"}"#;
+
+    fn pay(body: &[u8]) -> RequestInput<'_> {
+        RequestInput {
+            method: "POST",
+            target: "https://api.example.com/payments",
+            body: Some(body),
+        }
+    }
+
+    #[test]
+    fn token_reference_encoding_is_canonical() {
+        let r = token_reference("token");
+        let e = encode_reference(&r);
+        assert_eq!(e.len(), TOKEN_REFERENCE_ENCODED_LEN);
+        assert_eq!(decode_reference(&e).unwrap(), r);
+        assert!(decode_reference(&e[..42]).is_err());
+        assert!(decode_reference(&format!("{e}A")).is_err());
+        // Non-canonical final character (spare bits set) is refused.
+        let mut bad = e.clone().into_bytes();
+        bad[42] = if bad[42] == b'A' { b'B' } else { b'A' };
+        let bad = String::from_utf8(bad).unwrap();
+        assert!(decode_reference(&bad).is_err() || decode_reference(&bad).unwrap() != r);
+    }
+
+    #[test]
+    fn compact_reference_requires_a_prior_full_success_and_keeps_every_live_check() {
+        let f = fixture();
+        let token = token_for(&f);
+        let reference = token_reference(&token);
+        let tokens = validator(&f, "https://api.example.com");
+        let state = TestState::default();
+        let cache = TokenVerificationCache::new(16);
+        let gate = RequestValidator::new(&tokens, &f.policies, &state, "tenant-a")
+            .unwrap()
+            .with_cache(&cache);
+        let client = public(&f.client);
+        let proof = |body: &[u8]| {
+            HybridRequestProof::create(&f.client, &token, &pay(body))
+                .unwrap()
+                .encode()
+        };
+        let by_ref = |proof: &str, input: &RequestInput<'_>| {
+            gate.authorize_presented(
+                TokenPresentation::Reference(&reference),
+                proof,
+                &client,
+                input,
+                TrustedBindings::default(),
+                pay_context(),
+            )
+        };
+
+        // 1. Unknown reference: a presentation request, never an acceptance.
+        let p1 = proof(BODY);
+        assert!(matches!(
+            by_ref(&p1, &pay(BODY)),
+            Err(QAuthError::PresentationRequired("token"))
+        ));
+        // 2. A failed full authorization (tampered body) caches nothing.
+        assert!(gate
+            .authorize(
+                &token,
+                &p1,
+                &client,
+                &pay(b"{\"amount_minor\":999999}"),
+                TrustedBindings::default(),
+                pay_context()
+            )
+            .is_err());
+        assert!(cache.is_empty());
+        // 3. The miss did not consume the nonce: the same proof now succeeds
+        //    with the full token (client retry needs no new signature).
+        assert!(gate
+            .authorize(
+                &token,
+                &p1,
+                &client,
+                &pay(BODY),
+                TrustedBindings::default(),
+                pay_context()
+            )
+            .is_ok());
+        assert_eq!(cache.len(), 1);
+        // 4. A fresh proof by reference succeeds ...
+        let p2 = proof(BODY);
+        assert!(by_ref(&p2, &pay(BODY)).is_ok());
+        // ... and is single-use (replay refused by the state).
+        assert!(by_ref(&p2, &pay(BODY)).is_err());
+        // 5. Body, target and key binding are still enforced by reference.
+        let p3 = proof(BODY);
+        assert!(by_ref(&p3, &pay(b"{}")).is_err());
+        let other = IssuerSigningKeys::generate();
+        let p4 = HybridRequestProof::create(&other, &token, &pay(BODY))
+            .unwrap()
+            .encode();
+        assert!(gate
+            .authorize_presented(
+                TokenPresentation::Reference(&reference),
+                &p4,
+                &public(&other),
+                &pay(BODY),
+                TrustedBindings::default(),
+                pay_context()
+            )
+            .is_err());
+        // 6. Policy is evaluated live.
+        let p5 = proof(BODY);
+        let mut denied = pay_context();
+        denied.request.action = "refund".into();
+        assert!(matches!(
+            gate.authorize_presented(
+                TokenPresentation::Reference(&reference),
+                &p5,
+                &client,
+                &pay(BODY),
+                TrustedBindings::default(),
+                denied
+            ),
+            Err(QAuthError::PolicyError(_))
+        ));
+        // 7. A validator with a different context (audience) cannot use it.
+        let elsewhere = validator(&f, "https://other.example.com");
+        let other_gate = RequestValidator::new(&elsewhere, &f.policies, &state, "tenant-a")
+            .unwrap()
+            .with_cache(&cache);
+        let p6 = proof(BODY);
+        assert!(matches!(
+            other_gate.authorize_presented(
+                TokenPresentation::Reference(&reference),
+                &p6,
+                &client,
+                &pay(BODY),
+                TrustedBindings::default(),
+                pay_context()
+            ),
+            Err(QAuthError::PresentationRequired("token"))
+        ));
+        // 8. Without a cache, references are never accepted.
+        let plain = RequestValidator::new(&tokens, &f.policies, &state, "tenant-a").unwrap();
+        assert!(matches!(
+            plain.authorize_presented(
+                TokenPresentation::Reference(&reference),
+                &p6,
+                &client,
+                &pay(BODY),
+                TrustedBindings::default(),
+                pay_context()
+            ),
+            Err(QAuthError::PresentationRequired("token"))
+        ));
+    }
+
+    #[test]
+    fn verification_caches_are_bounded() {
+        let f = fixture();
+        let tokens = validator(&f, "https://api.example.com");
+        let state = TestState::default();
+        let cache = TokenVerificationCache::new(1);
+        let gate = RequestValidator::new(&tokens, &f.policies, &state, "tenant-a")
+            .unwrap()
+            .with_cache(&cache);
+        for _ in 0..3 {
+            let token = token_for(&f);
+            let proof = HybridRequestProof::create(&f.client, &token, &pay(BODY))
+                .unwrap()
+                .encode();
+            assert!(gate
+                .authorize(
+                    &token,
+                    &proof,
+                    &public(&f.client),
+                    &pay(BODY),
+                    TrustedBindings::default(),
+                    pay_context()
+                )
+                .is_ok());
+        }
+        assert_eq!(cache.len(), 1);
+        let keys = ClientKeyCache::new(1);
+        keys.insert(&public(&f.client));
+        keys.insert(&public(&f.issuer));
+        assert_eq!(keys.len(), 1);
+        assert!(keys.get(&f.client.key_id()).is_some());
+        assert!(keys.get(&f.issuer.key_id()).is_none());
     }
 }

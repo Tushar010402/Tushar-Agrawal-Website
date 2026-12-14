@@ -22,7 +22,10 @@ use qauth::keystore::{KeySet, KeyWindow, Keyring, SoftwareKek};
 use qauth::policy::{EvaluationContext, Policy, PolicyEngine};
 use qauth::policy_store::{load_active_policies, PolicyStore};
 use qauth::postgres_state::{ConnectionPool, PostgresSecurityState};
-use qauth::request::{RequestInput, RequestValidator, TrustedBindings};
+use qauth::request::{
+    decode_reference, ClientKeyCache, RequestInput, RequestValidator, TokenPresentation,
+    TokenVerificationCache, TrustedBindings,
+};
 use qauth::token::QToken;
 use qauth::token::QTokenValidator;
 use serde::Deserialize;
@@ -146,6 +149,16 @@ struct Service {
     slots: Arc<Semaphore>,
     limiter: RateLimiter,
     deadline: Duration,
+    /// Experimental compact presentation (None: full presentation only).
+    compact: Option<Compact>,
+    /// Synthetic payments demonstration route (None: route disabled).
+    payments_endpoint: Option<String>,
+}
+
+/// Verification caches behind the experimental compact presentation.
+struct Compact {
+    tokens: TokenVerificationCache,
+    clients: ClientKeyCache,
 }
 
 /// Return a connection to its pool unless the operation failed at the
@@ -268,6 +281,28 @@ impl Service {
         let deadline =
             Duration::from_millis(bounded("QAUTH_REQUEST_DEADLINE_MS", 15_000, 1_000, 60_000)?);
         let idle_age = Duration::from_secs(bounded("QAUTH_DB_IDLE_SECONDS", 60, 1, 3600)?);
+        let compact = match env::var("QAUTH_EXPERIMENTAL_COMPACT").ok().as_deref() {
+            None | Some("0") => None,
+            Some("1") => {
+                let capacity = bounded("QAUTH_COMPACT_CACHE_ENTRIES", 4096, 16, 1_000_000)?;
+                Some(Compact {
+                    tokens: TokenVerificationCache::new(capacity as usize),
+                    clients: ClientKeyCache::new(capacity as usize),
+                })
+            },
+            Some(_) => return Err(invalid()),
+        };
+        // Synthetic demonstration only: same origin as the resource endpoint.
+        let payments_endpoint = match env::var("QAUTH_DEMO_PAYMENTS").ok().as_deref() {
+            None | Some("0") => None,
+            Some("1") => Some(format!(
+                "{}/v3/demo/payments",
+                resource_endpoint
+                    .strip_suffix("/v3/resource")
+                    .ok_or_else(invalid)?
+            )),
+            Some(_) => return Err(invalid()),
+        };
         Ok(Self {
             tenant,
             issuer,
@@ -283,6 +318,8 @@ impl Service {
             slots: Arc::new(Semaphore::new(workers)),
             limiter: RateLimiter::new(rps, burst),
             deadline,
+            compact,
+            payments_endpoint,
         })
     }
 
@@ -336,6 +373,14 @@ fn error(e: QAuthError) -> Response {
         QAuthError::PolicyError(_) => {
             response(StatusCode::FORBIDDEN, json!({"error":"access_denied"}))
         },
+        // Compact presentation miss: resend the full value; nothing accepted.
+        QAuthError::PresentationRequired("token") => {
+            response(StatusCode::UNAUTHORIZED, json!({"error":"token_required"}))
+        },
+        QAuthError::PresentationRequired("client_key") => response(
+            StatusCode::UNAUTHORIZED,
+            json!({"error":"client_key_required"}),
+        ),
         _ => response(StatusCode::UNAUTHORIZED, json!({"error":"invalid_request"})),
     }
 }
@@ -523,6 +568,109 @@ fn header<'a>(headers: &'a HeaderMap, name: &str, max: usize) -> Result<&'a str>
     Ok(v)
 }
 
+enum Presented<'a> {
+    Full(&'a str),
+    Reference([u8; 32]),
+}
+
+/// The complete resource gate shared by every protected route: token (full
+/// or by reference), client keys (headers or cached by key ID), issuer key
+/// window, active policy, request proof over method/target/body, and the
+/// atomic replay + revocation transaction. The route fixes target, resource
+/// and action; nothing policy-relevant comes from the caller.
+fn authorize_http(
+    s: &Service,
+    headers: &HeaderMap,
+    request: &RequestInput<'_>,
+    resource: &str,
+    action: &str,
+) -> Result<()> {
+    let authorization = header(headers, "authorization", 96_000)?;
+    let compact = s.compact.as_ref();
+    let (presentation, named) = if let Some(token) = authorization.strip_prefix("QAuth ") {
+        (Presented::Full(token), QToken::decode(token)?.header.key_id)
+    } else if let Some(reference) = authorization.strip_prefix("QAuth-Ref ") {
+        let compact = compact.ok_or_else(invalid)?;
+        let reference = decode_reference(reference)?;
+        let named = compact
+            .tokens
+            .issuer_key_id(&reference)
+            .ok_or(QAuthError::PresentationRequired("token"))?;
+        (Presented::Reference(reference), named)
+    } else {
+        return Err(invalid());
+    };
+    let client = if headers.contains_key("x-qauth-ed25519") {
+        public_keys(&PublicKeys {
+            ed25519: header(headers, "x-qauth-ed25519", 43)?.to_owned(),
+            mldsa65: header(headers, "x-qauth-mldsa65", 4096)?.to_owned(),
+        })?
+    } else {
+        let id = decode_reference(header(headers, "x-qauth-client-key-id", 43)?)?;
+        compact
+            .ok_or_else(invalid)?
+            .clients
+            .get(&id)
+            .ok_or(QAuthError::PresentationRequired("client_key"))?
+    };
+    // The key set named by the token (or by the cached verification) must
+    // still be inside its verification window: retirement and compromise
+    // apply to cached verifications immediately.
+    let ring = s.keys.ring()?;
+    let set = ring
+        .verifying(&named, chrono::Utc::now().timestamp())
+        .ok_or_else(invalid)?;
+    let validator = QTokenValidator::new(
+        set.verifying()?,
+        EncryptionKey::from_bytes(set.encryption.to_bytes()),
+        s.issuer.clone(),
+        s.audience.clone(),
+    );
+    // Active policy versions (database source) or the validated file.
+    let snapshot;
+    let engine: &PolicyEngine = match &s.policy {
+        PolicySource::File(engine) => engine,
+        PolicySource::Database(store) => {
+            snapshot = store.snapshot_with(Instant::now(), || {
+                let mut client = s.resource_pool.get()?;
+                let rows = load_active_policies(&mut client, &s.tenant, &s.issuer);
+                if rows.is_ok() {
+                    s.resource_pool.put(client);
+                }
+                rows
+            })?;
+            &snapshot.engine
+        },
+    };
+    let proof = header(headers, "x-qauth-proof", 8192)?;
+    s.with_resource(|state| {
+        let mut gate = RequestValidator::new(&validator, engine, state, &s.tenant)?;
+        if let Some(compact) = compact {
+            gate = gate.with_cache(&compact.tokens);
+        }
+        let mut context = EvaluationContext::default();
+        context.resource.path = resource.into();
+        context.request.action = action.into();
+        let presentation = match &presentation {
+            Presented::Full(token) => TokenPresentation::Full(token),
+            Presented::Reference(reference) => TokenPresentation::Reference(reference),
+        };
+        gate.authorize_presented(
+            presentation,
+            proof,
+            &client,
+            request,
+            TrustedBindings::default(),
+            context,
+        )
+        .map(|_| ())
+    })?;
+    if let Some(compact) = compact {
+        compact.clients.insert(&client);
+    }
+    Ok(())
+}
+
 async fn resource(
     State(state): State<Arc<Service>>,
     method: Method,
@@ -537,64 +685,74 @@ async fn resource(
         return response(StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}));
     }
     blocking(state, move |s| {
-        let token = header(&headers, "authorization", 96_000)?
-            .strip_prefix("QAuth ")
-            .ok_or_else(invalid)?;
-        let proof = header(&headers, "x-qauth-proof", 8192)?;
-        let client = public_keys(&PublicKeys {
-            ed25519: header(&headers, "x-qauth-ed25519", 43)?.to_owned(),
-            mldsa65: header(&headers, "x-qauth-mldsa65", 4096)?.to_owned(),
-        })?;
-        // The key set named in the token header, if it may still verify.
-        let ring = s.keys.ring()?;
-        let named = QToken::decode(token)?.header.key_id;
-        let set = ring
-            .verifying(&named, chrono::Utc::now().timestamp())
-            .ok_or_else(invalid)?;
-        let validator = QTokenValidator::new(
-            set.verifying()?,
-            EncryptionKey::from_bytes(set.encryption.to_bytes()),
-            s.issuer.clone(),
-            s.audience.clone(),
-        );
-        // Active policy versions (database source) or the validated file.
-        let snapshot;
-        let engine: &PolicyEngine = match &s.policy {
-            PolicySource::File(engine) => engine,
-            PolicySource::Database(store) => {
-                snapshot = store.snapshot_with(Instant::now(), || {
-                    let mut client = s.resource_pool.get()?;
-                    let rows = load_active_policies(&mut client, &s.tenant, &s.issuer);
-                    if rows.is_ok() {
-                        s.resource_pool.put(client);
-                    }
-                    rows
-                })?;
-                &snapshot.engine
-            },
+        // Fixed server-owned route/action. Never accept a caller-selected policy context.
+        let request = RequestInput {
+            method: "GET",
+            target: &s.resource_endpoint,
+            body: None,
         };
-        s.with_resource(|state| {
-            let gate = RequestValidator::new(&validator, engine, state, &s.tenant)?;
-            // Fixed server-owned route/action. Never accept a caller-selected policy context.
-            let mut context = EvaluationContext::default();
-            context.resource.path = "demo/resource".into();
-            context.request.action = "read".into();
-            let request = RequestInput {
-                method: "GET",
-                target: &s.resource_endpoint,
-                body: None,
-            };
-            gate.authorize(
-                token,
-                proof,
-                &client,
-                &request,
-                TrustedBindings::default(),
-                context,
-            )
-            .map(|_| ())
-        })?;
+        authorize_http(s, &headers, &request, "demo/resource", "read")?;
         Ok(json!({"authorized":true}))
+    })
+    .await
+}
+
+/// Synthetic payment instruction for the demonstration route.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Payment {
+    amount_minor: u64,
+    currency: String,
+    recipient: String,
+    reference: String,
+}
+
+fn valid_payment(p: &Payment) -> bool {
+    (1..=1_000_000_000).contains(&p.amount_minor)
+        && p.currency.len() == 3
+        && p.currency.bytes().all(|b| b.is_ascii_uppercase())
+        && (1..=64).contains(&p.recipient.len())
+        && p.recipient
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && (1..=64).contains(&p.reference.len())
+        && p.reference
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// Synthetic payments demonstration (QAUTH_DEMO_PAYMENTS=1): the request
+/// proof covers the exact body bytes, so any change to amount, currency,
+/// recipient or reference invalidates it; the proof nonce is single-use
+/// across every instance sharing the database. No funds move anywhere.
+async fn demo_payment(
+    State(state): State<Arc<Service>>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if state.payments_endpoint.is_none()
+        || uri.path_and_query().map(|v| v.as_str()) != Some("/v3/demo/payments")
+    {
+        return not_found().await;
+    }
+    blocking(state, move |s| {
+        let target = s.payments_endpoint.as_deref().ok_or_else(invalid)?;
+        let request = RequestInput {
+            method: "POST",
+            target,
+            body: Some(&body),
+        };
+        authorize_http(s, &headers, &request, "demo/payments", "pay")?;
+        // Authorized: only now interpret the (already integrity-bound) body.
+        let payment: Payment = serde_json::from_slice(&body).map_err(|_| invalid())?;
+        if !valid_payment(&payment) {
+            return Err(invalid());
+        }
+        Ok(json!({"authorized":true,"synthetic":true,
+            "payment":{"amount_minor":payment.amount_minor,"currency":payment.currency,
+                "recipient":payment.recipient,"reference":payment.reference},
+            "body_sha256": hex::encode(qauth::crypto::sha256(&body))}))
     })
     .await
 }
@@ -627,7 +785,9 @@ async fn metadata(State(s): State<Arc<Service>>) -> Response {
         "key_id": current.map(|k| k.window.key_id.clone()),
         "ed25519": current.map(|k| URL_SAFE_NO_PAD.encode(k.signing.ed25519.public_key_bytes())),
         "mldsa65": current.map(|k| URL_SAFE_NO_PAD.encode(k.signing.mldsa.public_key_bytes())),
-        "keys": keys}),
+        "keys": keys,
+        "compact_presentation": s.compact.is_some(),
+        "demo_payments_endpoint": s.payments_endpoint}),
     )
 }
 async fn health() -> Response {
@@ -766,6 +926,7 @@ async fn main() {
         .route("/v3/authorization-code", post(code))
         .route("/v3/token", post(token))
         .route("/v3/resource", get(resource))
+        .route("/v3/demo/payments", post(demo_payment))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(DefaultBodyLimit::max(65_536))

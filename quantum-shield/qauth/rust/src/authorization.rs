@@ -10,7 +10,7 @@ use crate::crypto::{
     constant_time_eq, sha256, EncryptionKey, IssuerSigningKeys, IssuerVerifyingKeys,
 };
 use crate::error::{QAuthError, Result};
-use crate::request::{HybridRequestProof, RequestInput};
+use crate::request::{token_reference, HybridRequestProof, RequestInput};
 use crate::token::{ProofBinding, QToken, QTokenPayload, TokenType};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use postgres::{Client, Transaction};
@@ -396,7 +396,8 @@ impl<'a> AuthorizationService<'a> {
             body: Some(&body[..]),
         };
         let verified_proof = HybridRequestProof::decode(proof)?;
-        let proof_expires = verified_proof.verify(client, "QAuth/code-exchange/v3", &input)?;
+        let proof_expires =
+            verified_proof.verify(client, &token_reference("QAuth/code-exchange/v3"), &input)?;
         let proof_expiry = i64::try_from(proof_expires).map_err(|_| denied())?;
         let digest = code_digest(request.code)?;
         let challenge = sha256(request.verifier.as_bytes());
@@ -605,9 +606,11 @@ mod tests {
             body: Some(&body[..]),
         };
         assert!(proof
-            .verify(&public, "QAuth/code-exchange/v3", &input)
+            .verify(&public, &token_reference("QAuth/code-exchange/v3"), &input)
             .is_ok());
-        assert!(proof.verify(&public, "unrelated-purpose", &input).is_err());
+        assert!(proof
+            .verify(&public, &token_reference("unrelated-purpose"), &input)
+            .is_err());
         request.application_id = "another-app";
         let body = exchange_transcript("tenant", issuer, &request).unwrap();
         let input = RequestInput {
@@ -616,7 +619,7 @@ mod tests {
             body: Some(&body[..]),
         };
         assert!(proof
-            .verify(&public, "QAuth/code-exchange/v3", &input)
+            .verify(&public, &token_reference("QAuth/code-exchange/v3"), &input)
             .is_err());
     }
 }

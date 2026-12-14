@@ -69,7 +69,7 @@ pub fn verify_enrollment_proof(
         body: Some(&body[..]),
     };
     let decoded = HybridRequestProof::decode(proof)?;
-    let expires = decoded.verify(client, ENROLLMENT_PURPOSE, &input)?;
+    let expires = decoded.verify(client, &token_reference(ENROLLMENT_PURPOSE), &input)?;
     Ok(VerifiedEnrollment {
         key_id: client.key_id(),
         nonce: decoded.nonce(),

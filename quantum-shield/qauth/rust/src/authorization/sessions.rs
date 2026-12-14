@@ -175,8 +175,9 @@ impl<'a> AuthorizationService<'a> {
             body: Some(&data[..]),
         };
         let proof = HybridRequestProof::decode(proof)?;
-        let proof_expiry = i64::try_from(proof.verify(client, operation.purpose(), &input)?)
-            .map_err(|_| denied())?;
+        let proof_expiry =
+            i64::try_from(proof.verify(client, &token_reference(operation.purpose()), &input)?)
+                .map_err(|_| denied())?;
         let nonce = proof.nonce();
         let digest = refresh_digest(request.refresh_token)?;
         let client_id = client.key_id();

@@ -195,6 +195,7 @@ impl IssuerSigningKeys {
 }
 
 /// Combined public keys for verification
+#[derive(Clone)]
 pub struct IssuerVerifyingKeys {
     /// Classical Ed25519 verifying key.
     pub ed25519: Ed25519VerifyingKey,

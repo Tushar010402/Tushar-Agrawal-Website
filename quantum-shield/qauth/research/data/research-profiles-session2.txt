@@ -1,0 +1,533 @@
+11:23  up 7 days, 22:50, 4 users, load averages: 3.23 4.22 5.45
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libqauth.dylib
+  |
+  = note: the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)` has the same output filename as the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libqauth.dylib.dSYM
+  |
+  = note: the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)` has the same output filename as the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libqauth.rlib
+  |
+  = note: the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)` has the same output filename as the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libquantum_shield.dylib
+  |
+  = note: the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)` has the same output filename as the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libquantum_shield.dylib.dSYM
+  |
+  = note: the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)` has the same output filename as the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libquantum_shield.rlib
+  |
+  = note: the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)` has the same output filename as the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+   Compiling quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)
+warning: unused import: `self`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/hybrid.rs:14:5
+   |
+14 |     self, read_length_prefixed, write_length_prefixed, Deserialize, Header, ObjectType, Serialize,
+   |     ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `self`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/ml_kem.rs:14:31
+   |
+14 | use crate::utils::serialize::{self, Deserialize, Serialize};
+   |                               ^^^^
+
+warning: unused imports: `ObjectType` and `self`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/x25519.rs:13:31
+   |
+13 | use crate::utils::serialize::{self, Deserialize, ObjectType, Serialize};
+   |                               ^^^^               ^^^^^^^^^^
+
+warning: unused import: `Zeroize`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/protocol/handshake.rs:28:15
+   |
+28 | use zeroize::{Zeroize, ZeroizeOnDrop};
+   |               ^^^^^^^
+
+warning: unused imports: `QShieldKDF` and `SessionKeys`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/protocol/handshake.rs:31:18
+   |
+31 | use crate::kdf::{QShieldKDF, SessionKeys};
+   |                  ^^^^^^^^^^  ^^^^^^^^^^^
+
+warning: unused imports: `read_u64` and `write_u64`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/protocol/message.rs:15:27
+   |
+15 |     read_length_prefixed, read_u64, write_length_prefixed, write_u64,
+   |                           ^^^^^^^^                         ^^^^^^^^^
+
+warning: unused import: `Zeroize`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/symmetric/aes_gcm.rs:12:15
+   |
+12 | use zeroize::{Zeroize, ZeroizeOnDrop};
+   |               ^^^^^^^
+
+warning: unused import: `Zeroize`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/symmetric/chacha.rs:12:15
+   |
+12 | use zeroize::{Zeroize, ZeroizeOnDrop};
+   |               ^^^^^^^
+
+warning: unused import: `SignedMessage`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/ml_dsa.rs:10:51
+   |
+10 | use pqcrypto_traits::sign::{PublicKey, SecretKey, SignedMessage, DetachedSignature};
+   |                                                   ^^^^^^^^^^^^^
+
+warning: unused variable: `context`
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kdf/qshield_kdf.rs:302:9
+    |
+302 |         context: &[u8],
+    |         ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_context`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/ml_kem.rs:53:19
+   |
+34 | impl MlKemPublicKey {
+   | ------------------- method in this implementation
+...
+53 |     pub(crate) fn inner(&self) -> &mlkem768::PublicKey {
+   |                   ^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `inner` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/ml_kem.rs:100:19
+    |
+ 81 | impl MlKemSecretKey {
+    | ------------------- method in this implementation
+...
+100 |     pub(crate) fn inner(&self) -> &mlkem768::SecretKey {
+    |                   ^^^^^
+
+warning: associated function `from_bytes` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/ml_kem.rs:120:12
+    |
+118 | impl MlKemSharedSecret {
+    | ---------------------- associated function in this implementation
+119 |     /// Create from raw bytes
+120 |     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+    |            ^^^^^^^^^^
+
+warning: method `inner` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/ml_kem.rs:162:19
+    |
+143 | impl MlKemCiphertext {
+    | -------------------- method in this implementation
+...
+162 |     pub(crate) fn inner(&self) -> &mlkem768::Ciphertext {
+    |                   ^^^^^
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/x25519.rs:50:19
+   |
+30 | impl X25519PublicKey {
+   | -------------------- method in this implementation
+...
+50 |     pub(crate) fn inner(&self) -> &PublicKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/x25519.rs:116:19
+    |
+ 78 | impl X25519SecretKey {
+    | -------------------- method in this implementation
+...
+116 |     pub(crate) fn inner(&self) -> &StaticSecret {
+    |                   ^^^^^
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/ml_dsa.rs:50:19
+   |
+31 | impl MlDsaPublicKey {
+   | ------------------- method in this implementation
+...
+50 |     pub(crate) fn inner(&self) -> &dilithium3::PublicKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/ml_dsa.rs:97:19
+   |
+78 | impl MlDsaSecretKey {
+   | ------------------- method in this implementation
+...
+97 |     pub(crate) fn inner(&self) -> &dilithium3::SecretKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/ml_dsa.rs:133:19
+    |
+114 | impl MlDsaSignature {
+    | ------------------- method in this implementation
+...
+133 |     pub(crate) fn inner(&self) -> &dilithium3::DetachedSignature {
+    |                   ^^^^^
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/slh_dsa.rs:50:19
+   |
+31 | impl SlhDsaPublicKey {
+   | -------------------- method in this implementation
+...
+50 |     pub(crate) fn inner(&self) -> &sphincs::PublicKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/slh_dsa.rs:97:19
+   |
+78 | impl SlhDsaSecretKey {
+   | -------------------- method in this implementation
+...
+97 |     pub(crate) fn inner(&self) -> &sphincs::SecretKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/slh_dsa.rs:133:19
+    |
+114 | impl SlhDsaSignature {
+    | -------------------- method in this implementation
+...
+133 |     pub(crate) fn inner(&self) -> &sphincs::DetachedSignature {
+    |                   ^^^^^
+
+warning: missing documentation for a struct field
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/hybrid.rs:83:5
+   |
+83 |     pub x25519: X25519SecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/lib.rs:41:9
+   |
+41 | #![warn(missing_docs, rust_2018_idioms)]
+   |         ^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/hybrid.rs:85:5
+   |
+85 |     pub ml_kem: MlKemSecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/dual.rs:93:5
+   |
+93 |     pub ml_dsa: MlDsaSecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/dual.rs:95:5
+   |
+95 |     pub slh_dsa: SlhDsaSecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `quantum-shield` (lib) generated 26 warnings (run `cargo fix --lib -p quantum-shield` to apply 9 suggestions)
+   Compiling quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)
+    Finished `bench` profile [optimized] target(s) in 28.83s
+     Running benches/research_profiles.rs (target/release/deps/research_profiles-16939ae84c300c59)
+Gnuplot not found, using plotters backend
+Benchmarking server_verify/bearer-jwt-eddsa
+Benchmarking server_verify/bearer-jwt-eddsa: Warming up for 3.0000 s
+Benchmarking server_verify/bearer-jwt-eddsa: Collecting 40 samples in estimated 5.0155 s (103k iterations)
+Benchmarking server_verify/bearer-jwt-eddsa: Analyzing
+server_verify/bearer-jwt-eddsa
+                        time:   [47.725 µs 47.776 µs 47.834 µs]
+                        change: [+35.422% +36.022% +36.550%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 4 outliers among 40 measurements (10.00%)
+  3 (7.50%) high mild
+  1 (2.50%) high severe
+Benchmarking server_verify/bearer-jwt-es256
+Benchmarking server_verify/bearer-jwt-es256: Warming up for 3.0000 s
+Benchmarking server_verify/bearer-jwt-es256: Collecting 40 samples in estimated 5.2009 s (14k iterations)
+Benchmarking server_verify/bearer-jwt-es256: Analyzing
+server_verify/bearer-jwt-es256
+                        time:   [372.45 µs 372.83 µs 373.29 µs]
+                        change: [+37.389% +38.242% +38.848%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 4 outliers among 40 measurements (10.00%)
+  1 (2.50%) high mild
+  3 (7.50%) high severe
+Benchmarking server_verify/dpop-eddsa
+Benchmarking server_verify/dpop-eddsa: Warming up for 3.0000 s
+Benchmarking server_verify/dpop-eddsa: Collecting 40 samples in estimated 5.0557 s (33k iterations)
+Benchmarking server_verify/dpop-eddsa: Analyzing
+server_verify/dpop-eddsa
+                        time:   [112.17 µs 113.10 µs 114.48 µs]
+                        change: [+30.295% +31.898% +33.605%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 3 outliers among 40 measurements (7.50%)
+  2 (5.00%) high mild
+  1 (2.50%) high severe
+Benchmarking server_verify/dpop-es256
+Benchmarking server_verify/dpop-es256: Warming up for 3.0000 s
+Benchmarking server_verify/dpop-es256: Collecting 40 samples in estimated 5.0564 s (5740 iterations)
+Benchmarking server_verify/dpop-es256: Analyzing
+server_verify/dpop-es256
+                        time:   [754.10 µs 754.56 µs 755.13 µs]
+                        change: [+28.651% +29.447% +30.136%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 3 outliers among 40 measurements (7.50%)
+  2 (5.00%) high mild
+  1 (2.50%) high severe
+Benchmarking server_verify/mtls-bound-jwt-eddsa
+Benchmarking server_verify/mtls-bound-jwt-eddsa: Warming up for 3.0000 s
+Benchmarking server_verify/mtls-bound-jwt-eddsa: Collecting 40 samples in estimated 5.0410 s (93k iterations)
+Benchmarking server_verify/mtls-bound-jwt-eddsa: Analyzing
+server_verify/mtls-bound-jwt-eddsa
+                        time:   [53.319 µs 53.358 µs 53.395 µs]
+                        change: [+33.583% +34.605% +35.417%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 4 outliers among 40 measurements (10.00%)
+  1 (2.50%) low mild
+  2 (5.00%) high mild
+  1 (2.50%) high severe
+Benchmarking server_verify/httpsig-digest-eddsa
+Benchmarking server_verify/httpsig-digest-eddsa: Warming up for 3.0000 s
+Benchmarking server_verify/httpsig-digest-eddsa: Collecting 40 samples in estimated 5.0195 s (35k iterations)
+Benchmarking server_verify/httpsig-digest-eddsa: Analyzing
+server_verify/httpsig-digest-eddsa
+                        time:   [104.59 µs 104.90 µs 105.38 µs]
+                        change: [+7.2485% +13.786% +20.715%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 3 outliers among 40 measurements (7.50%)
+  3 (7.50%) high severe
+Benchmarking server_verify/bearer-jwt-mldsa65
+Benchmarking server_verify/bearer-jwt-mldsa65: Warming up for 3.0000 s
+Benchmarking server_verify/bearer-jwt-mldsa65: Collecting 40 samples in estimated 5.0014 s (62k iterations)
+Benchmarking server_verify/bearer-jwt-mldsa65: Analyzing
+server_verify/bearer-jwt-mldsa65
+                        time:   [76.945 µs 77.017 µs 77.093 µs]
+                        change: [-0.1450% +0.3772% +0.8822%] (p = 0.18 > 0.05)
+                        No change in performance detected.
+Found 2 outliers among 40 measurements (5.00%)
+  2 (5.00%) high severe
+Benchmarking server_verify/pq-dpop-mldsa65
+Benchmarking server_verify/pq-dpop-mldsa65: Warming up for 3.0000 s
+Benchmarking server_verify/pq-dpop-mldsa65: Collecting 40 samples in estimated 5.2604 s (11k iterations)
+Benchmarking server_verify/pq-dpop-mldsa65: Analyzing
+server_verify/pq-dpop-mldsa65
+                        time:   [237.40 µs 237.65 µs 237.97 µs]
+                        change: [-0.6747% -0.3409% -0.0327%] (p = 0.04 < 0.05)
+                        Change within noise threshold.
+Found 4 outliers among 40 measurements (10.00%)
+  3 (7.50%) high mild
+  1 (2.50%) high severe
+Benchmarking server_verify/hybrid-dpop-reference
+Benchmarking server_verify/hybrid-dpop-reference: Warming up for 3.0000 s
+Benchmarking server_verify/hybrid-dpop-reference: Collecting 40 samples in estimated 5.1383 s (7380 iterations)
+Benchmarking server_verify/hybrid-dpop-reference: Analyzing
+server_verify/hybrid-dpop-reference
+                        time:   [351.94 µs 355.06 µs 359.85 µs]
+                        change: [-0.3483% +1.0009% +2.2463%] (p = 0.16 > 0.05)
+                        No change in performance detected.
+Found 5 outliers among 40 measurements (12.50%)
+  2 (5.00%) high mild
+  3 (7.50%) high severe
+Benchmarking server_verify/pq-httpsig-digest-mldsa65
+Benchmarking server_verify/pq-httpsig-digest-mldsa65: Warming up for 3.0000 s
+Benchmarking server_verify/pq-httpsig-digest-mldsa65: Collecting 40 samples in estimated 5.1313 s (11k iterations)
+Benchmarking server_verify/pq-httpsig-digest-mldsa65: Analyzing
+server_verify/pq-httpsig-digest-mldsa65
+                        time:   [220.81 µs 221.22 µs 221.77 µs]
+                        change: [+0.0462% +0.2388% +0.5004%] (p = 0.02 < 0.05)
+                        Change within noise threshold.
+Found 4 outliers among 40 measurements (10.00%)
+  3 (7.50%) high mild
+  1 (2.50%) high severe
+Benchmarking server_verify/hybrid-httpsig-digest-reference
+Benchmarking server_verify/hybrid-httpsig-digest-reference: Warming up for 3.0000 s
+Benchmarking server_verify/hybrid-httpsig-digest-reference: Collecting 40 samples in estimated 5.5211 s (8200 iterations)
+Benchmarking server_verify/hybrid-httpsig-digest-reference: Analyzing
+server_verify/hybrid-httpsig-digest-reference
+                        time:   [342.37 µs 376.29 µs 410.85 µs]
+                        change: [+1.6281% +5.5335% +11.190%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 8 outliers among 40 measurements (20.00%)
+  2 (5.00%) high mild
+  6 (15.00%) high severe
+Benchmarking server_verify/hybrid-httpsig-digest-reference-cached
+Benchmarking server_verify/hybrid-httpsig-digest-reference-cached: Warming up for 3.0000 s
+Benchmarking server_verify/hybrid-httpsig-digest-reference-cached: Collecting 40 samples in estimated 5.0778 s (8200 iterations)
+Benchmarking server_verify/hybrid-httpsig-digest-reference-cached: Analyzing
+server_verify/hybrid-httpsig-digest-reference-cached
+                        time:   [232.85 µs 244.50 µs 260.69 µs]
+                        change: [+21.235% +28.811% +34.849%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Benchmarking server_verify/qauth-v3-full
+Benchmarking server_verify/qauth-v3-full: Warming up for 3.0000 s
+Benchmarking server_verify/qauth-v3-full: Collecting 40 samples in estimated 5.5304 s (8200 iterations)
+Benchmarking server_verify/qauth-v3-full: Analyzing
+server_verify/qauth-v3-full
+                        time:   [363.45 µs 372.34 µs 384.31 µs]
+                        change: [+2.4574% +4.7476% +8.0344%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 5 outliers among 40 measurements (12.50%)
+  2 (5.00%) high mild
+  3 (7.50%) high severe
+Benchmarking server_verify/qauth-v3-compact
+Benchmarking server_verify/qauth-v3-compact: Warming up for 3.0000 s
+Benchmarking server_verify/qauth-v3-compact: Collecting 40 samples in estimated 5.5162 s (6560 iterations)
+Benchmarking server_verify/qauth-v3-compact: Analyzing
+server_verify/qauth-v3-compact
+                        time:   [339.64 µs 356.53 µs 374.42 µs]
+                        change: [+123.69% +135.32% +146.44%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 1 outliers among 40 measurements (2.50%)
+  1 (2.50%) high mild
+
+Benchmarking client_build/bearer-jwt-eddsa
+Benchmarking client_build/bearer-jwt-eddsa: Warming up for 3.0000 s
+Benchmarking client_build/bearer-jwt-eddsa: Collecting 20 samples in estimated 5.0001 s (5.7M iterations)
+Benchmarking client_build/bearer-jwt-eddsa: Analyzing
+client_build/bearer-jwt-eddsa
+                        time:   [869.93 ns 949.24 ns 1.0288 µs]
+                        change: [+86.387% +104.14% +122.32%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking client_build/bearer-jwt-es256
+Benchmarking client_build/bearer-jwt-es256: Warming up for 3.0000 s
+Benchmarking client_build/bearer-jwt-es256: Collecting 20 samples in estimated 5.0000 s (6.1M iterations)
+Benchmarking client_build/bearer-jwt-es256: Analyzing
+client_build/bearer-jwt-es256
+                        time:   [850.21 ns 877.51 ns 905.55 ns]
+                        change: [+108.19% +126.60% +147.39%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Benchmarking client_build/dpop-eddsa
+Benchmarking client_build/dpop-eddsa: Warming up for 3.0000 s
+Benchmarking client_build/dpop-eddsa: Collecting 20 samples in estimated 5.0004 s (54k iterations)
+Benchmarking client_build/dpop-eddsa: Analyzing
+client_build/dpop-eddsa time:   [97.058 µs 105.24 µs 118.48 µs]
+                        change: [+106.95% +133.85% +171.82%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking client_build/dpop-es256
+Benchmarking client_build/dpop-es256: Warming up for 3.0000 s
+Benchmarking client_build/dpop-es256: Collecting 20 samples in estimated 5.0431 s (17k iterations)
+Benchmarking client_build/dpop-es256: Analyzing
+client_build/dpop-es256 time:   [264.56 µs 286.99 µs 314.36 µs]
+                        change: [+91.644% +144.27% +239.44%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking client_build/mtls-bound-jwt-eddsa
+Benchmarking client_build/mtls-bound-jwt-eddsa: Warming up for 3.0000 s
+Benchmarking client_build/mtls-bound-jwt-eddsa: Collecting 20 samples in estimated 5.0000 s (5.2M iterations)
+Benchmarking client_build/mtls-bound-jwt-eddsa: Analyzing
+client_build/mtls-bound-jwt-eddsa
+                        time:   [832.05 ns 872.14 ns 932.86 ns]
+                        change: [+86.197% +95.514% +105.66%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+Benchmarking client_build/httpsig-digest-eddsa
+Benchmarking client_build/httpsig-digest-eddsa: Warming up for 3.0000 s
+Benchmarking client_build/httpsig-digest-eddsa: Collecting 20 samples in estimated 5.0191 s (55k iterations)
+Benchmarking client_build/httpsig-digest-eddsa: Analyzing
+client_build/httpsig-digest-eddsa
+                        time:   [85.915 µs 92.925 µs 99.763 µs]
+                        change: [+123.84% +134.26% +146.66%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high mild
+Benchmarking client_build/bearer-jwt-mldsa65
+Benchmarking client_build/bearer-jwt-mldsa65: Warming up for 3.0000 s
+Benchmarking client_build/bearer-jwt-mldsa65: Collecting 20 samples in estimated 5.0000 s (6.6M iterations)
+Benchmarking client_build/bearer-jwt-mldsa65: Analyzing
+client_build/bearer-jwt-mldsa65
+                        time:   [797.51 ns 834.50 ns 889.88 ns]
+                        change: [+118.66% +130.25% +147.42%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+Benchmarking client_build/pq-dpop-mldsa65
+Benchmarking client_build/pq-dpop-mldsa65: Warming up for 3.0000 s
+Benchmarking client_build/pq-dpop-mldsa65: Collecting 20 samples in estimated 5.0983 s (7980 iterations)
+Benchmarking client_build/pq-dpop-mldsa65: Analyzing
+client_build/pq-dpop-mldsa65
+                        time:   [587.23 µs 618.54 µs 663.79 µs]
+                        change: [+125.43% +140.59% +158.64%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+Benchmarking client_build/hybrid-dpop-reference
+Benchmarking client_build/hybrid-dpop-reference: Warming up for 3.0000 s
+Benchmarking client_build/hybrid-dpop-reference: Collecting 20 samples in estimated 5.0695 s (6300 iterations)
+Benchmarking client_build/hybrid-dpop-reference: Analyzing
+client_build/hybrid-dpop-reference
+                        time:   [778.99 µs 883.81 µs 972.60 µs]
+                        change: [+139.21% +157.33% +179.35%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 3 outliers among 20 measurements (15.00%)
+  2 (10.00%) high mild
+  1 (5.00%) high severe
+Benchmarking client_build/pq-httpsig-digest-mldsa65
+Benchmarking client_build/pq-httpsig-digest-mldsa65: Warming up for 3.0000 s
+Benchmarking client_build/pq-httpsig-digest-mldsa65: Collecting 20 samples in estimated 5.0308 s (7980 iterations)
+Benchmarking client_build/pq-httpsig-digest-mldsa65: Analyzing
+client_build/pq-httpsig-digest-mldsa65
+                        time:   [635.88 µs 657.91 µs 683.95 µs]
+                        change: [+196.48% +217.78% +246.48%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking client_build/hybrid-httpsig-digest-reference
+Benchmarking client_build/hybrid-httpsig-digest-reference: Warming up for 3.0000 s
+Benchmarking client_build/hybrid-httpsig-digest-reference: Collecting 20 samples in estimated 5.1042 s (5040 iterations)
+Benchmarking client_build/hybrid-httpsig-digest-reference: Analyzing
+client_build/hybrid-httpsig-digest-reference
+                        time:   [892.44 µs 1.0224 ms 1.1497 ms]
+                        change: [+206.84% +232.21% +258.06%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking client_build/hybrid-httpsig-digest-reference-cached
+Benchmarking client_build/hybrid-httpsig-digest-reference-cached: Warming up for 3.0000 s
+Benchmarking client_build/hybrid-httpsig-digest-reference-cached: Collecting 20 samples in estimated 5.0761 s (5880 iterations)
+Benchmarking client_build/hybrid-httpsig-digest-reference-cached: Analyzing
+client_build/hybrid-httpsig-digest-reference-cached
+                        time:   [933.13 µs 992.17 µs 1.0770 ms]
+                        change: [+211.68% +238.72% +270.07%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 4 outliers among 20 measurements (20.00%)
+  1 (5.00%) high mild
+  3 (15.00%) high severe
+Benchmarking client_build/qauth-v3-full
+Benchmarking client_build/qauth-v3-full: Warming up for 3.0000 s
+Benchmarking client_build/qauth-v3-full: Collecting 20 samples in estimated 5.1428 s (5880 iterations)
+Benchmarking client_build/qauth-v3-full: Analyzing
+client_build/qauth-v3-full
+                        time:   [805.16 µs 837.87 µs 874.47 µs]
+                        change: [+200.83% +220.34% +237.64%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking client_build/qauth-v3-compact
+Benchmarking client_build/qauth-v3-compact: Warming up for 3.0000 s
+Benchmarking client_build/qauth-v3-compact: Collecting 20 samples in estimated 5.1544 s (5040 iterations)
+Benchmarking client_build/qauth-v3-compact: Analyzing
+client_build/qauth-v3-compact
+                        time:   [905.31 µs 1.0061 ms 1.0879 ms]
+                        change: [+186.42% +204.47% +222.11%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+

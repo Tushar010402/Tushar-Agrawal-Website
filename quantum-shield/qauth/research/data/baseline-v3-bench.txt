@@ -1,0 +1,282 @@
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libqauth.dylib
+  |
+  = note: the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)` has the same output filename as the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libqauth.dylib.dSYM
+  |
+  = note: the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)` has the same output filename as the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libqauth.rlib
+  |
+  = note: the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)` has the same output filename as the lib target `qauth` in package `quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libquantum_shield.dylib
+  |
+  = note: the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)` has the same output filename as the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libquantum_shield.dylib.dSYM
+  |
+  = note: the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)` has the same output filename as the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust/target/release/deps/libquantum_shield.rlib
+  |
+  = note: the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)` has the same output filename as the lib target `quantum_shield` in package `quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+   Compiling quantum-shield v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust)
+warning: unused import: `self`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/hybrid.rs:14:5
+   |
+14 |     self, read_length_prefixed, write_length_prefixed, Deserialize, Header, ObjectType, Serialize,
+   |     ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `self`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/ml_kem.rs:14:31
+   |
+14 | use crate::utils::serialize::{self, Deserialize, Serialize};
+   |                               ^^^^
+
+warning: unused imports: `ObjectType` and `self`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/x25519.rs:13:31
+   |
+13 | use crate::utils::serialize::{self, Deserialize, ObjectType, Serialize};
+   |                               ^^^^               ^^^^^^^^^^
+
+warning: unused import: `Zeroize`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/protocol/handshake.rs:28:15
+   |
+28 | use zeroize::{Zeroize, ZeroizeOnDrop};
+   |               ^^^^^^^
+
+warning: unused imports: `QShieldKDF` and `SessionKeys`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/protocol/handshake.rs:31:18
+   |
+31 | use crate::kdf::{QShieldKDF, SessionKeys};
+   |                  ^^^^^^^^^^  ^^^^^^^^^^^
+
+warning: unused imports: `read_u64` and `write_u64`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/protocol/message.rs:15:27
+   |
+15 |     read_length_prefixed, read_u64, write_length_prefixed, write_u64,
+   |                           ^^^^^^^^                         ^^^^^^^^^
+
+warning: unused import: `Zeroize`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/symmetric/aes_gcm.rs:12:15
+   |
+12 | use zeroize::{Zeroize, ZeroizeOnDrop};
+   |               ^^^^^^^
+
+warning: unused import: `Zeroize`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/symmetric/chacha.rs:12:15
+   |
+12 | use zeroize::{Zeroize, ZeroizeOnDrop};
+   |               ^^^^^^^
+
+warning: unused import: `SignedMessage`
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/ml_dsa.rs:10:51
+   |
+10 | use pqcrypto_traits::sign::{PublicKey, SecretKey, SignedMessage, DetachedSignature};
+   |                                                   ^^^^^^^^^^^^^
+
+warning: unused variable: `context`
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kdf/qshield_kdf.rs:302:9
+    |
+302 |         context: &[u8],
+    |         ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_context`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/ml_kem.rs:53:19
+   |
+34 | impl MlKemPublicKey {
+   | ------------------- method in this implementation
+...
+53 |     pub(crate) fn inner(&self) -> &mlkem768::PublicKey {
+   |                   ^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `inner` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/ml_kem.rs:100:19
+    |
+ 81 | impl MlKemSecretKey {
+    | ------------------- method in this implementation
+...
+100 |     pub(crate) fn inner(&self) -> &mlkem768::SecretKey {
+    |                   ^^^^^
+
+warning: associated function `from_bytes` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/ml_kem.rs:120:12
+    |
+118 | impl MlKemSharedSecret {
+    | ---------------------- associated function in this implementation
+119 |     /// Create from raw bytes
+120 |     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+    |            ^^^^^^^^^^
+
+warning: method `inner` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/ml_kem.rs:162:19
+    |
+143 | impl MlKemCiphertext {
+    | -------------------- method in this implementation
+...
+162 |     pub(crate) fn inner(&self) -> &mlkem768::Ciphertext {
+    |                   ^^^^^
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/x25519.rs:50:19
+   |
+30 | impl X25519PublicKey {
+   | -------------------- method in this implementation
+...
+50 |     pub(crate) fn inner(&self) -> &PublicKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/x25519.rs:116:19
+    |
+ 78 | impl X25519SecretKey {
+    | -------------------- method in this implementation
+...
+116 |     pub(crate) fn inner(&self) -> &StaticSecret {
+    |                   ^^^^^
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/ml_dsa.rs:50:19
+   |
+31 | impl MlDsaPublicKey {
+   | ------------------- method in this implementation
+...
+50 |     pub(crate) fn inner(&self) -> &dilithium3::PublicKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/ml_dsa.rs:97:19
+   |
+78 | impl MlDsaSecretKey {
+   | ------------------- method in this implementation
+...
+97 |     pub(crate) fn inner(&self) -> &dilithium3::SecretKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/ml_dsa.rs:133:19
+    |
+114 | impl MlDsaSignature {
+    | ------------------- method in this implementation
+...
+133 |     pub(crate) fn inner(&self) -> &dilithium3::DetachedSignature {
+    |                   ^^^^^
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/slh_dsa.rs:50:19
+   |
+31 | impl SlhDsaPublicKey {
+   | -------------------- method in this implementation
+...
+50 |     pub(crate) fn inner(&self) -> &sphincs::PublicKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/slh_dsa.rs:97:19
+   |
+78 | impl SlhDsaSecretKey {
+   | -------------------- method in this implementation
+...
+97 |     pub(crate) fn inner(&self) -> &sphincs::SecretKey {
+   |                   ^^^^^
+
+warning: method `inner` is never used
+   --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/slh_dsa.rs:133:19
+    |
+114 | impl SlhDsaSignature {
+    | -------------------- method in this implementation
+...
+133 |     pub(crate) fn inner(&self) -> &sphincs::DetachedSignature {
+    |                   ^^^^^
+
+warning: missing documentation for a struct field
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/hybrid.rs:83:5
+   |
+83 |     pub x25519: X25519SecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/lib.rs:41:9
+   |
+41 | #![warn(missing_docs, rust_2018_idioms)]
+   |         ^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/kem/hybrid.rs:85:5
+   |
+85 |     pub ml_kem: MlKemSecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/dual.rs:93:5
+   |
+93 |     pub ml_dsa: MlDsaSecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> /Users/macbookpro/Desktop/wt-qauth/quantum-shield/rust/src/sign/dual.rs:95:5
+   |
+95 |     pub slh_dsa: SlhDsaSecretKey,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `quantum-shield` (lib) generated 26 warnings (run `cargo fix --lib -p quantum-shield` to apply 9 suggestions)
+   Compiling quantum-qauth v0.1.0 (/Users/macbookpro/Desktop/wt-qauth/quantum-shield/qauth/rust)
+warning: `quantum-shield` (lib) generated 26 warnings (26 duplicates)
+    Finished `bench` profile [optimized] target(s) in 2m 33s
+     Running benches/v3_benchmarks.rs (target/release/deps/v3_benchmarks-bfd03b5266aeb0a8)
+Gnuplot not found, using plotters backend
+v3 sizes: access token 5219 chars (base64url), request proof 4531 chars, hybrid public keys 2646 chars (Ed25519 + ML-DSA-65, base64url)
+Benchmarking v3/hybrid_keygen
+Benchmarking v3/hybrid_keygen: Warming up for 3.0000 s
+Benchmarking v3/hybrid_keygen: Collecting 30 samples in estimated 5.0074 s (40k iterations)
+Benchmarking v3/hybrid_keygen: Analyzing
+v3/hybrid_keygen        time:   [117.05 µs 118.06 µs 118.70 µs]
+Found 4 outliers among 30 measurements (13.33%)
+  2 (6.67%) low severe
+  1 (3.33%) high mild
+  1 (3.33%) high severe
+Benchmarking v3/token_issue
+Benchmarking v3/token_issue: Warming up for 3.0000 s
+Benchmarking v3/token_issue: Collecting 30 samples in estimated 5.0674 s (18k iterations)
+Benchmarking v3/token_issue: Analyzing
+v3/token_issue          time:   [271.65 µs 275.29 µs 279.69 µs]
+Found 2 outliers among 30 measurements (6.67%)
+  2 (6.67%) high mild
+Benchmarking v3/token_validate
+Benchmarking v3/token_validate: Warming up for 3.0000 s
+Benchmarking v3/token_validate: Collecting 30 samples in estimated 5.0275 s (31k iterations)
+Benchmarking v3/token_validate: Analyzing
+v3/token_validate       time:   [148.52 µs 149.06 µs 149.83 µs]
+Benchmarking v3/proof_create
+Benchmarking v3/proof_create: Warming up for 3.0000 s
+Benchmarking v3/proof_create: Collecting 30 samples in estimated 5.0178 s (20k iterations)
+Benchmarking v3/proof_create: Analyzing
+v3/proof_create         time:   [219.97 µs 221.61 µs 223.08 µs]
+Benchmarking v3/proof_verify
+Benchmarking v3/proof_verify: Warming up for 3.0000 s
+Benchmarking v3/proof_verify: Collecting 30 samples in estimated 5.0085 s (35k iterations)
+Benchmarking v3/proof_verify: Analyzing
+v3/proof_verify         time:   [131.84 µs 132.91 µs 134.26 µs]
+Benchmarking v3/policy_evaluate
+Benchmarking v3/policy_evaluate: Warming up for 3.0000 s
+Benchmarking v3/policy_evaluate: Collecting 30 samples in estimated 5.0001 s (17M iterations)
+Benchmarking v3/policy_evaluate: Analyzing
+v3/policy_evaluate      time:   [285.20 ns 285.92 ns 286.70 ns]
+Found 4 outliers among 30 measurements (13.33%)
+  2 (6.67%) low mild
+  2 (6.67%) high mild
+

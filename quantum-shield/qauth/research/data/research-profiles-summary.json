@@ -1,0 +1,388 @@
+{
+ "runs": [
+  {
+   "file": "research-profiles-session1.txt",
+   "uptime": "11:17  up 7 days, 22:44, 4 users, load averages: 3.65 5.00 6.23",
+   "median_us": {
+    "server_verify/bearer-jwt-eddsa": 35.143,
+    "server_verify/bearer-jwt-es256": 269.45,
+    "server_verify/dpop-eddsa": 86.742,
+    "server_verify/dpop-es256": 579.83,
+    "server_verify/mtls-bound-jwt-eddsa": 39.833,
+    "server_verify/httpsig-digest-eddsa": 104.99,
+    "server_verify/bearer-jwt-mldsa65": 76.851,
+    "server_verify/pq-dpop-mldsa65": 238.65,
+    "server_verify/hybrid-dpop-reference": 351.83,
+    "server_verify/pq-httpsig-digest-mldsa65": 220.89,
+    "server_verify/hybrid-httpsig-digest-reference": 331.14,
+    "server_verify/hybrid-httpsig-digest-reference-cached": 209.73,
+    "server_verify/qauth-v3-full": 350.98,
+    "server_verify/qauth-v3-compact": 146.65,
+    "client_build/bearer-jwt-eddsa": 0.45715,
+    "client_build/bearer-jwt-es256": 0.4198,
+    "client_build/dpop-eddsa": 43.049,
+    "client_build/dpop-es256": 131.13,
+    "client_build/mtls-bound-jwt-eddsa": 0.43757999999999997,
+    "client_build/httpsig-digest-eddsa": 38.498,
+    "client_build/bearer-jwt-mldsa65": 0.36079000000000006,
+    "client_build/pq-dpop-mldsa65": 256.62,
+    "client_build/hybrid-dpop-reference": 310.26,
+    "client_build/pq-httpsig-digest-mldsa65": 224.97,
+    "client_build/hybrid-httpsig-digest-reference": 294.28,
+    "client_build/hybrid-httpsig-digest-reference-cached": 296.02,
+    "client_build/qauth-v3-full": 267.21,
+    "client_build/qauth-v3-compact": 309.71
+   }
+  },
+  {
+   "file": "research-profiles-session2.txt",
+   "uptime": "11:23  up 7 days, 22:50, 4 users, load averages: 3.23 4.22 5.45",
+   "median_us": {
+    "server_verify/bearer-jwt-eddsa": 47.776,
+    "server_verify/bearer-jwt-es256": 372.83,
+    "server_verify/dpop-eddsa": 113.1,
+    "server_verify/dpop-es256": 754.56,
+    "server_verify/mtls-bound-jwt-eddsa": 53.358,
+    "server_verify/httpsig-digest-eddsa": 104.9,
+    "server_verify/bearer-jwt-mldsa65": 77.017,
+    "server_verify/pq-dpop-mldsa65": 237.65,
+    "server_verify/hybrid-dpop-reference": 355.06,
+    "server_verify/pq-httpsig-digest-mldsa65": 221.22,
+    "server_verify/hybrid-httpsig-digest-reference": 376.29,
+    "server_verify/hybrid-httpsig-digest-reference-cached": 244.5,
+    "server_verify/qauth-v3-full": 372.34,
+    "server_verify/qauth-v3-compact": 356.53,
+    "client_build/bearer-jwt-eddsa": 0.9492400000000001,
+    "client_build/bearer-jwt-es256": 0.87751,
+    "client_build/dpop-eddsa": 105.24,
+    "client_build/dpop-es256": 286.99,
+    "client_build/mtls-bound-jwt-eddsa": 0.87214,
+    "client_build/httpsig-digest-eddsa": 92.925,
+    "client_build/bearer-jwt-mldsa65": 0.8345,
+    "client_build/pq-dpop-mldsa65": 618.54,
+    "client_build/hybrid-dpop-reference": 883.81,
+    "client_build/pq-httpsig-digest-mldsa65": 657.91,
+    "client_build/hybrid-httpsig-digest-reference": 1022.4,
+    "client_build/hybrid-httpsig-digest-reference-cached": 992.17,
+    "client_build/qauth-v3-full": 837.87,
+    "client_build/qauth-v3-compact": 1006.1
+   }
+  },
+  {
+   "file": "research-profiles-session3.txt",
+   "uptime": "11:28  up 7 days, 22:56, 4 users, load averages: 32.52 15.94 9.82",
+   "median_us": {
+    "server_verify/bearer-jwt-eddsa": 48.099,
+    "server_verify/bearer-jwt-es256": 369.99,
+    "server_verify/dpop-eddsa": 112.18,
+    "server_verify/dpop-es256": 749.63,
+    "server_verify/mtls-bound-jwt-eddsa": 53.13,
+    "server_verify/httpsig-digest-eddsa": 114.9,
+    "server_verify/bearer-jwt-mldsa65": 147.94,
+    "server_verify/pq-dpop-mldsa65": 422.51,
+    "server_verify/hybrid-dpop-reference": 454.71,
+    "server_verify/pq-httpsig-digest-mldsa65": 221.02,
+    "server_verify/hybrid-httpsig-digest-reference": 395.31,
+    "server_verify/hybrid-httpsig-digest-reference-cached": 210.44,
+    "server_verify/qauth-v3-full": 835.42,
+    "server_verify/qauth-v3-compact": 201.68,
+    "client_build/bearer-jwt-eddsa": 0.52278,
+    "client_build/bearer-jwt-es256": 0.46305,
+    "client_build/dpop-eddsa": 43.816,
+    "client_build/dpop-es256": 124.2,
+    "client_build/mtls-bound-jwt-eddsa": 0.40288999999999997,
+    "client_build/httpsig-digest-eddsa": 37.134,
+    "client_build/bearer-jwt-mldsa65": 0.46033999999999997,
+    "client_build/pq-dpop-mldsa65": 1823.6000000000001,
+    "client_build/hybrid-dpop-reference": 615.55,
+    "client_build/pq-httpsig-digest-mldsa65": 435.67,
+    "client_build/hybrid-httpsig-digest-reference": 476.56,
+    "client_build/hybrid-httpsig-digest-reference-cached": 599.83,
+    "client_build/qauth-v3-full": 535.87,
+    "client_build/qauth-v3-compact": 637.99
+   }
+  }
+ ],
+ "summary": {
+  "server_verify/bearer-jwt-eddsa": {
+   "sessions_us": [
+    35.143,
+    47.776,
+    48.099
+   ],
+   "median_us": 47.776,
+   "min_us": 35.143,
+   "max_us": 48.099
+  },
+  "server_verify/bearer-jwt-es256": {
+   "sessions_us": [
+    269.45,
+    369.99,
+    372.83
+   ],
+   "median_us": 369.99,
+   "min_us": 269.45,
+   "max_us": 372.83
+  },
+  "server_verify/dpop-eddsa": {
+   "sessions_us": [
+    86.742,
+    112.18,
+    113.1
+   ],
+   "median_us": 112.18,
+   "min_us": 86.742,
+   "max_us": 113.1
+  },
+  "server_verify/dpop-es256": {
+   "sessions_us": [
+    579.83,
+    749.63,
+    754.56
+   ],
+   "median_us": 749.63,
+   "min_us": 579.83,
+   "max_us": 754.56
+  },
+  "server_verify/mtls-bound-jwt-eddsa": {
+   "sessions_us": [
+    39.833,
+    53.13,
+    53.358
+   ],
+   "median_us": 53.13,
+   "min_us": 39.833,
+   "max_us": 53.358
+  },
+  "server_verify/httpsig-digest-eddsa": {
+   "sessions_us": [
+    104.9,
+    104.99,
+    114.9
+   ],
+   "median_us": 104.99,
+   "min_us": 104.9,
+   "max_us": 114.9
+  },
+  "server_verify/bearer-jwt-mldsa65": {
+   "sessions_us": [
+    76.851,
+    77.017,
+    147.94
+   ],
+   "median_us": 77.017,
+   "min_us": 76.851,
+   "max_us": 147.94
+  },
+  "server_verify/pq-dpop-mldsa65": {
+   "sessions_us": [
+    237.65,
+    238.65,
+    422.51
+   ],
+   "median_us": 238.65,
+   "min_us": 237.65,
+   "max_us": 422.51
+  },
+  "server_verify/hybrid-dpop-reference": {
+   "sessions_us": [
+    351.83,
+    355.06,
+    454.71
+   ],
+   "median_us": 355.06,
+   "min_us": 351.83,
+   "max_us": 454.71
+  },
+  "server_verify/pq-httpsig-digest-mldsa65": {
+   "sessions_us": [
+    220.89,
+    221.02,
+    221.22
+   ],
+   "median_us": 221.02,
+   "min_us": 220.89,
+   "max_us": 221.22
+  },
+  "server_verify/hybrid-httpsig-digest-reference": {
+   "sessions_us": [
+    331.14,
+    376.29,
+    395.31
+   ],
+   "median_us": 376.29,
+   "min_us": 331.14,
+   "max_us": 395.31
+  },
+  "server_verify/hybrid-httpsig-digest-reference-cached": {
+   "sessions_us": [
+    209.73,
+    210.44,
+    244.5
+   ],
+   "median_us": 210.44,
+   "min_us": 209.73,
+   "max_us": 244.5
+  },
+  "server_verify/qauth-v3-full": {
+   "sessions_us": [
+    350.98,
+    372.34,
+    835.42
+   ],
+   "median_us": 372.34,
+   "min_us": 350.98,
+   "max_us": 835.42
+  },
+  "server_verify/qauth-v3-compact": {
+   "sessions_us": [
+    146.65,
+    201.68,
+    356.53
+   ],
+   "median_us": 201.68,
+   "min_us": 146.65,
+   "max_us": 356.53
+  },
+  "client_build/bearer-jwt-eddsa": {
+   "sessions_us": [
+    0.45715,
+    0.52278,
+    0.9492400000000001
+   ],
+   "median_us": 0.52278,
+   "min_us": 0.45715,
+   "max_us": 0.9492400000000001
+  },
+  "client_build/bearer-jwt-es256": {
+   "sessions_us": [
+    0.4198,
+    0.46305,
+    0.87751
+   ],
+   "median_us": 0.46305,
+   "min_us": 0.4198,
+   "max_us": 0.87751
+  },
+  "client_build/dpop-eddsa": {
+   "sessions_us": [
+    43.049,
+    43.816,
+    105.24
+   ],
+   "median_us": 43.816,
+   "min_us": 43.049,
+   "max_us": 105.24
+  },
+  "client_build/dpop-es256": {
+   "sessions_us": [
+    124.2,
+    131.13,
+    286.99
+   ],
+   "median_us": 131.13,
+   "min_us": 124.2,
+   "max_us": 286.99
+  },
+  "client_build/mtls-bound-jwt-eddsa": {
+   "sessions_us": [
+    0.40288999999999997,
+    0.43757999999999997,
+    0.87214
+   ],
+   "median_us": 0.43757999999999997,
+   "min_us": 0.40288999999999997,
+   "max_us": 0.87214
+  },
+  "client_build/httpsig-digest-eddsa": {
+   "sessions_us": [
+    37.134,
+    38.498,
+    92.925
+   ],
+   "median_us": 38.498,
+   "min_us": 37.134,
+   "max_us": 92.925
+  },
+  "client_build/bearer-jwt-mldsa65": {
+   "sessions_us": [
+    0.36079000000000006,
+    0.46033999999999997,
+    0.8345
+   ],
+   "median_us": 0.46033999999999997,
+   "min_us": 0.36079000000000006,
+   "max_us": 0.8345
+  },
+  "client_build/pq-dpop-mldsa65": {
+   "sessions_us": [
+    256.62,
+    618.54,
+    1823.6000000000001
+   ],
+   "median_us": 618.54,
+   "min_us": 256.62,
+   "max_us": 1823.6000000000001
+  },
+  "client_build/hybrid-dpop-reference": {
+   "sessions_us": [
+    310.26,
+    615.55,
+    883.81
+   ],
+   "median_us": 615.55,
+   "min_us": 310.26,
+   "max_us": 883.81
+  },
+  "client_build/pq-httpsig-digest-mldsa65": {
+   "sessions_us": [
+    224.97,
+    435.67,
+    657.91
+   ],
+   "median_us": 435.67,
+   "min_us": 224.97,
+   "max_us": 657.91
+  },
+  "client_build/hybrid-httpsig-digest-reference": {
+   "sessions_us": [
+    294.28,
+    476.56,
+    1022.4
+   ],
+   "median_us": 476.56,
+   "min_us": 294.28,
+   "max_us": 1022.4
+  },
+  "client_build/hybrid-httpsig-digest-reference-cached": {
+   "sessions_us": [
+    296.02,
+    599.83,
+    992.17
+   ],
+   "median_us": 599.83,
+   "min_us": 296.02,
+   "max_us": 992.17
+  },
+  "client_build/qauth-v3-full": {
+   "sessions_us": [
+    267.21,
+    535.87,
+    837.87
+   ],
+   "median_us": 535.87,
+   "min_us": 267.21,
+   "max_us": 837.87
+  },
+  "client_build/qauth-v3-compact": {
+   "sessions_us": [
+    309.71,
+    637.99,
+    1006.1
+   ],
+   "median_us": 637.99,
+   "min_us": 309.71,
+   "max_us": 1006.1
+  }
+ }
+}

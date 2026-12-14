@@ -229,6 +229,22 @@ pub struct ProofBinding {
 }
 
 impl ProofBinding {
+    /// Verify the binding against the presenting client key (and the
+    /// verified device key, if one is provided).
+    pub fn verify(&self, client_key: &[u8; 32], device_key: Option<&[u8; 32]>) -> Result<()> {
+        let expected_client_hash = sha256(client_key);
+        if !crate::crypto::constant_time_eq(&self.client_key, &expected_client_hash) {
+            return Err(ErrorCode::BindingMismatch.into());
+        }
+        if let Some(dk) = device_key {
+            let expected_device_hash = sha256(dk);
+            if !crate::crypto::constant_time_eq(&self.device_key, &expected_device_hash) {
+                return Err(ErrorCode::BindingMismatch.into());
+            }
+        }
+        Ok(())
+    }
+
     /// Create a new proof binding
     pub fn new(device_key: [u8; 32], client_key: [u8; 32], ip_hash: Option<[u8; 32]>) -> Self {
         Self {
@@ -478,21 +494,7 @@ impl QToken {
         client_key: &[u8; 32],
         device_key: Option<&[u8; 32]>,
     ) -> Result<()> {
-        // Verify client key binding
-        let expected_client_hash = sha256(client_key);
-        if !crate::crypto::constant_time_eq(&self.binding.client_key, &expected_client_hash) {
-            return Err(ErrorCode::BindingMismatch.into());
-        }
-
-        // Verify device key binding if provided
-        if let Some(dk) = device_key {
-            let expected_device_hash = sha256(dk);
-            if !crate::crypto::constant_time_eq(&self.binding.device_key, &expected_device_hash) {
-                return Err(ErrorCode::BindingMismatch.into());
-            }
-        }
-
-        Ok(())
+        self.binding.verify(client_key, device_key)
     }
 }
 
@@ -655,6 +657,7 @@ pub struct QTokenValidator {
     expected_issuer: String,
     expected_audience: String,
     clock_skew_seconds: i64,
+    context_id: [u8; 32],
 }
 
 impl QTokenValidator {
@@ -665,19 +668,58 @@ impl QTokenValidator {
         expected_issuer: String,
         expected_audience: String,
     ) -> Self {
-        Self {
+        let mut validator = Self {
             verifying_keys,
             encryption_key,
             expected_issuer,
             expected_audience,
             clock_skew_seconds: 60, // 1 minute default
-        }
+            context_id: [0; 32],
+        };
+        validator.context_id = validator.compute_context_id();
+        validator
     }
 
     /// Set allowed clock skew
     pub fn with_clock_skew(mut self, seconds: i64) -> Self {
         self.clock_skew_seconds = seconds;
+        self.context_id = self.compute_context_id();
         self
+    }
+
+    /// Fingerprint of everything a successful validation depended on: issuer
+    /// signing key ID, claims key, expected issuer, audience and skew. A cached
+    /// verification result may be reused only under an identical fingerprint.
+    pub fn context_id(&self) -> [u8; 32] {
+        self.context_id
+    }
+
+    fn compute_context_id(&self) -> [u8; 32] {
+        crate::crypto::sha256_multi(&[
+            b"QAuth/validator-context/v3\0",
+            &self.verifying_keys.key_id(),
+            &sha256(&self.encryption_key.to_bytes()),
+            &(self.expected_issuer.len() as u64).to_be_bytes(),
+            self.expected_issuer.as_bytes(),
+            &(self.expected_audience.len() as u64).to_be_bytes(),
+            self.expected_audience.as_bytes(),
+            &self.clock_skew_seconds.to_be_bytes(),
+        ])
+    }
+
+    /// Re-check the time-dependent claims of a previously validated payload
+    /// (used for cached verification results; every request re-checks time).
+    pub fn check_times(&self, payload: &QTokenPayload) -> Result<()> {
+        let now = Utc::now().timestamp();
+        if now > payload.exp.saturating_add(self.clock_skew_seconds) {
+            return Err(ErrorCode::TokenExpired.into());
+        }
+        if now < payload.nbf.saturating_sub(self.clock_skew_seconds)
+            || now < payload.iat.saturating_sub(self.clock_skew_seconds)
+        {
+            return Err(ErrorCode::TokenNotYetValid.into());
+        }
+        Ok(())
     }
 
     /// Validate a token
@@ -704,18 +746,8 @@ impl QTokenValidator {
         // 2. Decrypt payload
         let payload = token.decrypt_payload(&self.encryption_key)?;
 
-        // 3. Check expiration (with clock skew)
-        let now = Utc::now().timestamp();
-        if now > payload.exp.saturating_add(self.clock_skew_seconds) {
-            return Err(ErrorCode::TokenExpired.into());
-        }
-
-        // 4. Check not-before (with clock skew)
-        if now < payload.nbf.saturating_sub(self.clock_skew_seconds)
-            || now < payload.iat.saturating_sub(self.clock_skew_seconds)
-        {
-            return Err(ErrorCode::TokenNotYetValid.into());
-        }
+        // 3-4. Expiration and not-before (with clock skew)
+        self.check_times(&payload)?;
 
         if payload.exp <= payload.iat
             || payload.exp <= payload.nbf

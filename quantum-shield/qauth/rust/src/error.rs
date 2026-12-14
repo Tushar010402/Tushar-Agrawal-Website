@@ -85,6 +85,12 @@ pub enum QAuthError {
     #[error("Key not found: {0}")]
     KeyNotFound(String),
 
+    /// A compact presentation named state this verifier does not hold (an
+    /// unknown token reference or client key ID). Not an authorization
+    /// decision: the client must resend the full value; nothing is accepted.
+    #[error("Full presentation required: {0}")]
+    PresentationRequired(&'static str),
+
     /// Internal error
     #[error("Internal error")]
     InternalError,

@@ -8,7 +8,7 @@ use qauth::authorization::{
 };
 use qauth::crypto::IssuerSigningKeys;
 use qauth::error::{QAuthError, Result};
-use qauth::request::{HybridRequestProof, RequestInput};
+use qauth::request::{encode_reference, token_reference, HybridRequestProof, RequestInput};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Read, Write};
@@ -54,6 +54,11 @@ enum Command {
         method: String,
         target: String,
         body_base64: Option<String>,
+        /// Experimental compact presentation: token reference and client key
+        /// ID instead of the full token and public keys. The server answers
+        /// token_required / client_key_required when it holds neither.
+        #[serde(default)]
+        compact: bool,
     },
 }
 
@@ -163,6 +168,7 @@ fn execute(keys: &IssuerSigningKeys, persistent: bool, cmd: Command) -> Result<V
             method,
             target,
             body_base64,
+            compact,
         } => {
             let token = Zeroizing::new(token);
             let url = Url::parse(&target).map_err(|_| invalid())?;
@@ -194,6 +200,12 @@ fn execute(keys: &IssuerSigningKeys, persistent: bool, cmd: Command) -> Result<V
                 body: body.as_ref().map(|b| b.as_slice()),
             };
             let proof = HybridRequestProof::create(keys, &token, &req)?.encode();
+            if compact {
+                return Ok(json!({
+                    "Authorization": format!("QAuth-Ref {}", encode_reference(&token_reference(&token))),
+                    "X-QAuth-Proof": proof,
+                    "X-QAuth-Client-Key-Id": encode_reference(&keys.key_id())}));
+            }
             Ok(
                 json!({"Authorization":format!("QAuth {}",token.as_str()),"X-QAuth-Proof":proof,
                 "X-QAuth-Ed25519":URL_SAFE_NO_PAD.encode(keys.ed25519.public_key_bytes()),

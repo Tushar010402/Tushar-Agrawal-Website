@@ -113,6 +113,10 @@ keyring = { version = "3", default-features = false, features = ["apple-native",
 
 [dev-dependencies]
 hex = "0.4"
+# Research comparison profiles only (ES256 baselines); already in the lockfile.
+p256 = { version = "=0.14.0", features = ["ecdsa"] }
+# Thread CPU clock for the interleaved research measurement.
+libc = "0.2"
 criterion = "0.5"
 proptest = "1.4"
 tokio = { version = "1.35", features = ["rt-multi-thread", "macros"] }
@@ -135,6 +139,20 @@ required-features = ["legacy-v1"]
 [[bench]]
 name = "v3_benchmarks"
 harness = false
+required-features = ["postgres-state"]
+
+# Research comparison harness (benchmark-only reference profiles).
+[[bench]]
+name = "research_profiles"
+harness = false
+required-features = ["postgres-state"]
+
+[[example]]
+name = "research_sizes"
+required-features = ["postgres-state"]
+
+[[example]]
+name = "research_interleaved"
 required-features = ["postgres-state"]
 
 [[bin]]
