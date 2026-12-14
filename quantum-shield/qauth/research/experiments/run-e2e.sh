@@ -26,7 +26,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/qauth-research.XXXXXX")"
 export QAUTH_RESEARCH_OUT="${QAUTH_RESEARCH_OUT:-$work/results}"
 echo "work directory: $work"
 
-(cd "$root/rust" && cargo build --release --features http-service \
+(cd "$root/rust" && cargo build -q --release --features http-service \
   --bin qauth-http --bin qauth-admin --bin qauth-keys --bin qauth-client-v3 --bin qauth-dev-tools)
 bin="$root/rust/target/release"
 
@@ -72,13 +72,8 @@ export QAUTH_FIXTURE_ADMIN="$bin/qauth-admin" QAUTH_FIXTURE_KEYS_BIN="$bin/qauth
 export QAUTH_FIXTURE_KEYS_DIR="$work/keys"
 QAUTH_DEV_TOOLS=1 "$QAUTH_FIXTURE_DEV_TOOLS" init "$QAUTH_FIXTURE_KEYS_DIR"
 export QAUTH_ADAPTER_PUBLIC_KEY_FILE="$QAUTH_FIXTURE_KEYS_DIR/adapter.public.json"
-# Issuer keys from a sealed keystore; policy from the database (published and
-# activated through the audited control plane).
-export QAUTH_KEYSTORE_DIR="$work/keystore" QAUTH_KEYSTORE_KEK_FILE="$work/keystore.kek"
-export QAUTH_KEYSTORE_RELOAD_SECONDS=1
-mkdir -m 700 "$QAUTH_KEYSTORE_DIR"
-"$QAUTH_FIXTURE_KEYS_BIN" init-kek "$QAUTH_KEYSTORE_KEK_FILE" >/dev/null
-"$QAUTH_FIXTURE_KEYS_BIN" generate >/dev/null
+# Policy from the database (published and activated through the audited
+# control plane); this also creates the tenant scope.
 python3 - "$root/research/experiments/research-policy.json" "$QAUTH_FIXTURE_ADMIN" <<'PY'
 import json, subprocess, sys
 doc = json.load(open(sys.argv[1]))
@@ -92,6 +87,13 @@ pub = admin("publish-policy", policy_ref=doc["id"], document=doc)
 admin("activate-policy", policy_ref=doc["id"], version=pub["version"], document_sha256=pub["document_sha256"])
 PY
 export QAUTH_POLICY_SOURCE=database QAUTH_POLICY_REFRESH_SECONDS=1 QAUTH_POLICY_MAX_STALE_SECONDS=5
+# Issuer keys after the scope exists: generation is recorded in the audited
+# key registry. Failures print the tool's JSON error.
+export QAUTH_KEYSTORE_DIR="$work/keystore" QAUTH_KEYSTORE_KEK_FILE="$work/keystore.kek"
+export QAUTH_KEYSTORE_RELOAD_SECONDS=1
+mkdir -m 700 "$QAUTH_KEYSTORE_DIR"
+"$QAUTH_FIXTURE_KEYS_BIN" init-kek "$QAUTH_KEYSTORE_KEK_FILE" >/dev/null
+"$QAUTH_FIXTURE_KEYS_BIN" generate > "$work/keys-generate.json" || { cat "$work/keys-generate.json" >&2; exit 1; }
 # Persistent sealed client identity, shared by the parallel proof generators.
 "$QAUTH_FIXTURE_KEYS_BIN" init-kek "$work/client.kek" >/dev/null
 export QAUTH_CLIENT_KEY_FILE="$work/client.identity" QAUTH_CLIENT_KEK_FILE="$work/client.kek"

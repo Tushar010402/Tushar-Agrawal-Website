@@ -1,7 +1,7 @@
 # QAuth — master engineering handoff
 
 **Owner:** Tushar Agrawal  
-**Updated:** 2026-12-14 (stage 11)  
+**Updated:** 2026-12-14 (stage 11 + research sprint R1)  
 **Repository:** https://github.com/Tushar010402/Tushar-Agrawal-Website  
 **Development branch:** qauth/security-hardening-20261213  
 **Draft PR:** https://github.com/Tushar010402/Tushar-Agrawal-Website/pull/1  
@@ -25,6 +25,25 @@
 - legacy fencing and release documents.
 
 Everything was executed in development runs on the owner's Mac (PostgreSQL 14, no Docker) except what §6 marks as not run.
+
+**Research sprint R1 (2026-12-14), the post-quantum authentication research brief.** Start with `research/FINAL-RESEARCH-REPORT.md`.
+
+Delivered:
+- prior-art survey with 76 citations;
+- competitive matrix over 14 reference profiles;
+- reproduced baseline;
+- opt-in **compact presentation** (`spec/EXPERIMENTAL-COMPACT-PRESENTATION.md`);
+- synthetic payments demo route;
+- two-instance end-to-end harness (`research/experiments/run-e2e.sh`);
+- TLA+ model (`research/formal`, **not yet run**: TLC execution was refused by the session permission policy);
+- threat model, novelty assessment, paper draft, demo guide, launch readiness.
+
+Measured advantage (development hardware, heavy background load):
+- **−61% to −62% per-request authentication bytes** against full v3 (HTTP/1.1 and default HTTP/2), and −53% against a hybrid HTTP Message Signatures reference, with every per-request check retained;
+- **no p95 latency gain end to end** and **no gain on HTTP/2 with a 64 KiB HPACK table**;
+- the CPU gain comes mostly from caching, which the alternatives can also adopt.
+
+The distributed experiments all passed: replay races, tampering, stolen tokens, single-component proofs, revocation under load, database outage and key compromise. **Before any public disclosure:** owner approval, patent review and a name check (namesake `qauth-labs/qauth`).
 
 **Blocked on the owner or external dependencies:**
 1. **GitHub billing lock:** CI never starts.
@@ -304,6 +323,7 @@ Every Claude Code session must:
 | 2026-12-14 | ec3073c | Cargo.lock tracked; stable-only rustfmt.toml; wasm-feature lints fixed |
 | 2026-12-14 | 09f9baf | Python/Go/TS SDKs pass their CI lint/type/test gates; CI fmt scoped to crate; CI TS job no longer masks failures with `\|\| true` |
 | 2026-12-14 | local dev runs at 09f9baf | Unit, Postgres integration and the HTTP smoke fixture (Python/Go/TS) pass. Development evidence only (PG14, no Docker); formal qualification still pending |
+| 2026-12-14 | research sprint R1: 96903f1 + docs commit (see git log) | Compact presentation (library, qauth-http, client engine), payments demo route, 14-profile comparison harness, interleaved CPU method, two-instance e2e harness, TLA+ model (not run), research/ documents. Dev runs: 8 DB + 79 lib + bin + 5 vector + 11 property tests pass; clippy clean (default, oidc-adapter, all features); e2e: demo 21/21, replay races 50/50 with one winner, revocation 0 late acceptances, outage 40/40 got 503, key compromise refused in 1.01 s, k6 12,000/12,000 authorized. Fixed: key ID derived 3-4× per request; harness generated keys before the scope existed |
 | 2026-12-14 | stage 11: legacy fencing + release documents (see git log) | legacy-v1 feature gate (proof, revocation, WASM, CLI, example, legacy bench), Go legacy package Deprecated, release.sh guard, SECURITY.md, spec/RELEASE-AND-MIGRATION.md (gates G1–G10), QUALIFICATION-EVIDENCE-TEMPLATE.md, MAC-DEVELOPMENT-HANDOVER.md rewritten for the current harness. Dev runs: clippy clean for default, oidc-adapter and all features; full regression and flows pass |
 | 2026-12-14 | stage 10: verification infrastructure (see git log) | property_v3 (11 tests), postgres_concurrency (passes 10/10), v3 fuzz targets (cargo check on stable), v3 bench run in release profile (numbers in spec/BENCHMARKS.md); harness + CI run the race test |
 | 2026-12-14 | stage 9: audit chain, monitoring, DR, deployment templates (see git log) | Migration 0011, auditor role, restore fence, observer + metrics listener in both services, production templates, RUNBOOK. Dev runs: 7 DB tests (incl. audit/fence with tamper and truncation detection), 76 lib + 4 bin + 5 vector tests, HTTP smoke (Python with metrics scrape: no secrets in logs/metrics, /metrics 404 on public listener), Go, OIDC, end-of-run audit chain intact. Fixed: qauth-admin audit commands rejected empty input |
@@ -317,5 +337,7 @@ Every Claude Code session must:
 | 2026-12-14 | stage 1: bounded retention (see git log) | Migration 0006, purge API, qauth-retention bin, `postgres-tls` feature (shared TLS connect moved out of qauth-http), retention role in roles.sql, harness + CI run the new retention test. Dev runs: retention test pass (mutation of the watermark trigger caught), state test pass, HTTP smoke pass via Python and Go with 0006 applied |
 
 **Owner action needed:** clear the GitHub billing lock so Actions can run; until then CI gives no signal.
+
+**Next action (owner, research):** allow running TLC (`research/formal/README.md`); decide on patent review before publishing the branch or paper; name clearance.
 
 **Next action (owner):** clear the billing lock; free disk and start Docker; run `QAUTH_RUN_DISPOSABLE_FIXTURE=1 [QAUTH_RUN_KEYCLOAK_FIXTURE=1] bash deploy/mac-validation.sh` from a fresh checkout and record results in `QUALIFICATION-EVIDENCE-TEMPLATE.md`; decide KMS/HSM and ML-DSA provider questions. **Next action (any agent):** fix whatever the formal run finds, then the open §6 items that need no owner decision (load-test tool, cargo-fuzz on nightly, restore drill in staging), updating this ledger each time.
