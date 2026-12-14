@@ -1,0 +1,13 @@
+{"suite":"keyGen-rustcrypto","status":"PASS","pass":25,"fail":0,"skip":0,"first_fail":null}
+{"suite":"keyGen-libcrux","status":"PASS","pass":25,"fail":0,"skip":0,"first_fail":null}
+{"suite":"sigGen-internal-rustcrypto","status":"PASS","pass":15,"fail":0,"skip":0,"first_fail":null}
+{"suite":"sigGen-internal-libcrux","status":"PASS","pass":15,"fail":0,"skip":0,"first_fail":null}
+{"suite":"sigGen-external-rustcrypto","status":"PASS","pass":15,"fail":0,"skip":0,"first_fail":null}
+{"suite":"sigGen-external-libcrux","status":"PASS","pass":15,"fail":0,"skip":0,"first_fail":null}
+{"suite":"sigVer-external-rustcrypto","status":"PASS","pass":15,"fail":0,"skip":0,"first_fail":null}
+{"suite":"sigVer-external-libcrux","status":"PASS","pass":15,"fail":0,"skip":0,"first_fail":null}
+{"suite":"sigVer-external-pqclean-emptyctx","status":"PASS","pass":1,"fail":0,"skip":14,"first_fail":null}
+{"suite":"sigGen-reference-pqclean-emptyctx","status":"PASS","pass":2,"fail":0,"skip":28,"first_fail":null}
+{"suite":"interop-external-empty-ctx","status":"PASS","pass":27,"fail":0,"skip":0,"first_fail":null}
+INTEROP-MATRIX {"libcrux->libcrux":true,"libcrux->pqclean":true,"libcrux->rustcrypto":true,"pqclean->libcrux":true,"pqclean->pqclean":true,"pqclean->rustcrypto":true,"rustcrypto->libcrux":true,"rustcrypto->pqclean":true,"rustcrypto->rustcrypto":true}
+OVERALL PASS
