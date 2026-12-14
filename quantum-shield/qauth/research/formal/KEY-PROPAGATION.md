@@ -31,7 +31,7 @@ Finite instance: as `MCQAuthState` (2 instances, 3 nonces, 2 tokens on 2 grants,
 
 ## Results
 
-Two independent checkers were used:
+Two independent checkers were used (TLC was run on two platforms: the owner's Mac with Java 11, and the Linux research host with Java 21; the counts were identical):
 
 - **TLC** `2026.12.13.190036 (rev 5b5eae3)`, the official `tla2tools.jar` (SHA-256 `a44d1d017b5f3c3c3e55434793e4ab35e740d08f3da2327b4733a184f90ed8b6`, Java 11, 4 workers, owner's Mac);
 - **`independent-checker/qmc.py`**: a stdlib-only breadth-first explicit-state checker written for R2 and run on the isolated Linux research host.
@@ -46,7 +46,7 @@ Two independent checkers were used:
 | `KP-db-cache-ignores-key` | 0012, cache skips the key check | still holds (defence in depth) | no error, 1,231,616 distinct (8,346,945 generated¹) | no error, 1,231,616 distinct (8,338,881 generated) |
 | `KP-db-nonatomic` | 0012 but check/reserve split | **fail** S2 | S2 violated | S2 violated |
 
-¹ **Distinct** state counts (the size of the reachable state space) and depths agree exactly in every configuration compared, and both checkers agree on every verdict. **Generated** counts (successor computations, duplicates included) agree exactly for `MC-safe` (795,649) and `KP-db-S3`, but differ by 0.06–0.1% for these two configurations. The gap persists with a single TLC worker (8,346,945 again), so it is **not** a concurrency artefact; its cause is not yet determined. It does not affect which states are reachable or the verdicts.
+¹ **Generated** counts explained exactly. TLC enumerates a disjunction inside an action as separate branches. When both disjuncts hold (`ring[i] \/ ~CheckKeyOnHit` with the cache check off; `~KeyCheckDb \/ keyOk` before compromise in the local configurations), TLC generates the same successor twice. `qmc.py` generates it once. Adding those double-branch successors to `qmc.py`'s count gives TLC's figure to the state: 8,338,881 + 8,064 = 8,346,945, and 45,532,353 + 27,072 = 45,559,425. For `KP-db-S3` the extra is 0 (`RAW-EVIDENCE/linux-dev-run/branch-count.txt`). TLC's per-action coverage confirms that only `Request` differs. Distinct states, depths and verdicts were identical throughout.
 
 So the pre-0012 implementation satisfies only the weaker S3w: exposure is bounded by reload success. With 0012 the strong S3 holds even when local keyrings are stale and the compact cache ignores the key. Atomicity of the gate is still required (the non-atomic control fails).
 

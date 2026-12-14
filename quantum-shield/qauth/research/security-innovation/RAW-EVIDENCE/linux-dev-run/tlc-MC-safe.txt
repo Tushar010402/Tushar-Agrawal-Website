@@ -1,0 +1,36 @@
+TLC2 Version 2026.12.13.190036 (rev: 5b5eae3)
+Running breadth-first search Model-Checking with fp 128 and seed 583838724168521045 with 4 workers on 8 cores with 5461MB heap and 64MB offheap memory [pid: 53641] (Linux 6.8.0-155-generic amd64, Ubuntu 21.0.10 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/qauth/research/formal/MCQAuthState.tla
+Parsing file ~/qauth-research-r2/src/qauth-d4ea481/quantum-shield/qauth/research/formal/QAuthState.tla
+Parsing file /tmp/tlc-1229758853603062903/_TLCTrace.tla (jar:file:~/qauth-research-r2/tools/tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file /tmp/tlc-1229758853603062903/Naturals.tla (jar:file:~/qauth-research-r2/tools/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file /tmp/tlc-1229758853603062903/Sequences.tla (jar:file:~/qauth-research-r2/tools/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file /tmp/tlc-1229758853603062903/FiniteSets.tla (jar:file:~/qauth-research-r2/tools/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file /tmp/tlc-1229758853603062903/TLC.tla (jar:file:~/qauth-research-r2/tools/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file /tmp/tlc-1229758853603062903/TLCExt.tla (jar:file:~/qauth-research-r2/tools/tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Parsing file /tmp/tlc-1229758853603062903/Integers.tla (jar:file:~/qauth-research-r2/tools/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module QAuthState
+Semantic processing of module TLC
+Semantic processing of module Integers
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module MCQAuthState
+Linting of module QAuthState
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module MCQAuthState
+Starting... (2026-12-14 08:56:36)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-14 08:56:36.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 5.1E-9
+  based on the actual fingerprints:  val = 2.7E-8
+795649 states generated, 144896 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 13.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 17 and the 95th percentile is 3).
+Finished in 01s at (2026-12-14 08:56:38)
